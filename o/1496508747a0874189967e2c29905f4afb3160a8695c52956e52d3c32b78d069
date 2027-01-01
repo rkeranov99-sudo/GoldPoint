@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="bg"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GoldPoint</title>
+<meta name="claude:search" content="GoldPoint: карта и общност за златотърсачи в България. Показва златоносните реки и селата край тях, приема собствени места с координати и има слоеве с находища, паркове и резервати, оценка на терена и лента с публикации, снимки, коментари и харесвания. Пясъчна карта със сини реки и златни точки. Сателитни снимки, релеф и изчислени вероятни места. Gold panning map and community app for Bulgaria.">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#142326);--ink:light-dark(#13282c,#e8efec);--mut:light-dark(#526468,#a3b5b4);--line:light-dark(#d3dbd9,#31474a);--head:light-dark(#0b5265,#0a3d4c);--act:light-dark(#0b5265,#7cc8da);--onact:light-dark(#fff,#08252d);--land:light-dark(#ece3cb,#2f3a36);--near:light-dark(#dcd9cd,#222d2d);--sea:light-dark(#a9d0da,#0e2f3a);--riv:light-dark(#2a86a3,#4fa9c4);--gold:light-dark(#e0a100,#ffc933);--no:light-dark(#b3341f,#ff8a73);--soft:light-dark(#eef4f4,#1d3034)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Sofia Sans",system-ui,sans-serif;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:8px;padding:8px 16px;background:var(--soft);cursor:pointer;font-weight:600}
+button.go{background:var(--act);color:var(--onact)}button.link{background:none;padding:8px 10px;color:var(--act)}button.del{color:var(--no)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+input,textarea,select{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+textarea{resize:vertical;display:block}label{display:block;font-weight:600;margin:12px 0 4px}
+a{color:var(--act)}h2,h3,p{margin:0}h2{font-size:24px;line-height:1.15;font-weight:750}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mut{color:var(--mut);font-size:14px}.err{color:var(--no);font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--head);color:#fff;display:flex;align-items:center;gap:14px;padding:8px 16px}
+h1{margin:0;font-size:24px;line-height:1.1;font-weight:750;display:flex;gap:9px;align-items:center}
+header claude-share{margin-left:auto;--claude-color:#fff}
+</style>
+<header><h1><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><ellipse cx="15" cy="15" rx="14" ry="13" fill="#d6dde0"/><ellipse cx="15" cy="15" rx="10" ry="9" fill="#5d737a"/><path d="M6 17q8 8 18 0q-2 7-9 7t-9-7" fill="#c3a878"/><circle cx="12" cy="20" r="1.8" fill="#ffc933"/><circle cx="17" cy="21" r="1.3" fill="#ffc933"/><circle cx="19" cy="18.700" r="1.500" fill="#ffc933"/></svg>GoldPoint</h1><claude-share></claude-share></header>
+
+<style>
+main{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);position:relative}
+section{grid-area:1/1;overflow:auto;background:var(--bg)}
+#v-map{overflow:hidden;position:relative;isolation:isolate}
+#map{position:absolute;inset:0;z-index:0;background:var(--sea);font:inherit}
+.find{position:absolute;z-index:900;top:12px;left:12px;right:68px;max-width:420px}
+.find input{border:0;box-shadow:0 1px 5px #0005;padding-left:14px}
+#hits{background:var(--bg);border-radius:8px;margin-top:4px;box-shadow:0 2px 8px #0005;overflow:hidden}
+#hits button{display:block;width:100%;text-align:left;border-radius:0;background:none;font-weight:400}#hits button:hover{background:var(--soft)}
+.card{position:absolute;z-index:950;left:12px;right:12px;bottom:30px;max-width:440px;max-height:calc(100% - 42px);overflow:auto;background:var(--bg);border-radius:12px;padding:16px;box-shadow:0 3px 16px #0006}
+.card h2{padding-right:44px}.card p{margin-top:6px}.card .row{margin-top:12px}
+.x{position:absolute;right:8px;top:8px;width:44px;padding:0;background:none;font-size:24px}
+.key{position:absolute;z-index:800;left:12px;bottom:30px;background:var(--bg);border-radius:8px;padding:8px 12px;font-size:14px;line-height:1.6}
+.key summary{font-weight:600;font-size:16px;min-height:30px;line-height:30px;cursor:pointer}.key label{display:flex;align-items:center;gap:8px;font-weight:400;margin:0;min-height:36px;font-size:15px}
+.key input,#rf input{width:20px;height:20px;min-height:0;flex:none;margin:0;accent-color:var(--act)}
+.key i{flex:none;width:13px;height:13px;border-radius:50%;background:var(--gold);border:1.5px solid #6b4b00}.key .h{border-radius:3px;border:0;background:#e87a00;opacity:.6}.key .d{border-radius:0;transform:rotate(45deg);background:#5b2a86;border-color:#fff}.key .r{border-radius:3px;background:color-mix(in srgb,var(--no) 35%,transparent);border-color:var(--no)}.key .o{border-radius:3px;background:none;border:2px dashed var(--no)}
+.key .ro{height:6px;border:1px solid #8a5a00;border-radius:2px;background:#f0a030}.key .di{height:0;border:0;border-top:3px dashed #8a4f1d;border-radius:0;background:none}
+.key .n2{border-radius:3px;background:color-mix(in srgb,#9a6bff 30%,transparent);border-color:#9a6bff}.n2t{border-radius:8px;padding:8px 10px;background:color-mix(in srgb,#9a6bff 18%,var(--bg))}
+.key .s{background:#ff2e83;border-color:#fff}.key .w{height:4px;border:0;border-radius:2px;background:#2fa8e0}
+.key{max-height:calc(100% - 96px);overflow:auto}.key .seg{display:flex;margin:6px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.key .seg label{position:relative;flex:1;justify-content:center;gap:0;min-height:44px;padding:0 10px;cursor:pointer}.key .seg input{position:absolute;opacity:0;width:1px;height:1px}.key .seg label:has(:checked){background:var(--act);color:var(--onact);font-weight:600}.key .seg label:focus-within{outline:3px solid var(--gold);outline-offset:-3px}#topb{width:100%;margin-top:4px}
+.top{list-style:none;padding:0!important}.top button{width:100%;text-align:left;background:none;border-bottom:1px solid var(--line);border-radius:0;font-weight:400;padding:8px 0}
+.key p{max-width:240px;margin:6px 0 2px}
+#rf label{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin:0;padding:8px 0;min-height:44px}#rf label input{margin-top:2px}
+.score{margin-top:10px}.score b{font-size:20px}.bar{display:block;height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--gold)}
+.card ul{margin:6px 0 0;padding-left:20px}
+.sat .lab{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 4px #000}.sat .lab.w{color:#b9e8ff}
+.lab{font:500 13px/1 "Sofia Sans Condensed",sans-serif;color:var(--ink);white-space:nowrap;pointer-events:none!important;text-shadow:0 0 3px var(--land),0 0 3px var(--land),0 0 3px var(--land)}
+.lab.t{font-weight:700;font-size:15px}.lab.w{color:light-dark(#11627c,#8ad2e6);font-style:italic;font-size:15px}
+.pin i{display:block;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:light-dark(#0b5265,#1b86a3);border:2px solid #fff;box-shadow:-1px 2px 4px #0006}
+.pin i::after{content:"";display:block;width:8px;height:8px;margin:7px;border-radius:50%;background:#fff}
+.pin.good i::after{background:#ffc933}.pin.no i{background:#b3341f}.pin.tmp i{background:#13282c}
+.dep i{display:block;width:13px;height:13px;margin:6px;transform:rotate(45deg);background:#5b2a86;border:1.5px solid #fff;box-shadow:0 1px 3px #0007}
+.lab.ref{width:auto!important;padding:1px 5px;border-radius:4px;background:#f0a030;color:#241500;text-shadow:none;font-weight:700;font-size:12px;height:auto!important}.sat .lab.ref{color:#241500;text-shadow:none}.lab.r0{background:#1f7a3c;color:#fff}.sat .lab.r0{color:#fff}.lab.r2{background:#f7cf52}.lab.w.sm{font-size:14px}
+.leaflet-control-scale-line{background:var(--bg)!important;color:var(--ink)!important;border-color:var(--mut)!important;text-shadow:none!important;opacity:.9}
+.sb{position:absolute;z-index:810;right:12px;bottom:66px;display:grid;gap:8px}.sb button,.sb a{min-height:44px;padding:8px 14px;border-radius:8px;background:var(--bg);color:var(--ink);font-weight:600;text-decoration:none;text-align:center;box-shadow:0 1px 5px #0005}.sb [aria-pressed=true]{background:var(--act);color:var(--onact)}
+#v-map.clean :is(.leaflet-lin-pane,.leaflet-road-pane,.leaflet-pot-pane,.leaflet-park-pane,.lab,.dep){display:none!important}
+#key{bottom:46px}#up{position:absolute;z-index:940;left:12px;right:70px;top:66px;display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:6px 6px 6px 14px;box-shadow:0 2px 10px #0006}#up span{flex:1}#gps{position:absolute;z-index:810;right:12px;top:112px;width:46px;height:46px;padding:0;display:grid;place-items:center;background:var(--bg);box-shadow:0 1px 5px #0005}#gps[aria-pressed=true]{background:#1a73e8;color:#fff}#gm{position:absolute;z-index:820;left:12px;top:66px;background:var(--bg);padding:8px 12px;border-radius:8px;box-shadow:0 1px 5px #0005}
+.leaflet-bar a{width:44px!important;height:44px!important;line-height:44px!important;background:var(--bg)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.leaflet-control-attribution{font-size:11px!important;background:var(--bg)!important;color:var(--mut)!important;opacity:.85}.leaflet-control-attribution a{color:inherit!important}
+</style>
+<main>
+<section id="v-map" aria-label="Карта">
+ <div id="map"></div>
+ <div class="find"><input id="q" type="search" autocomplete="off" placeholder="Село, река или координати" aria-label="Търсене на място"><div id="hits" hidden></div></div>
+ <details class="key" id="key"><summary>Слоеве</summary>
+  <div class="seg" role="radiogroup" aria-label="Основа"><label><input type="radio" name="bm" id="bm-map" value="map">Карта</label><label><input type="radio" name="bm" id="bm-rel" value="rel">Релеф</label><label><input type="radio" name="bm" id="bm-sat" value="sat">Сателит</label></div>
+  <label><input type="checkbox" id="l-spot" checked><i class="s"></i>Вероятни места по релефа</label>
+  <label><input type="checkbox" id="l-riv" checked><i class="w"></i>Реки и притоци</label>
+  <label><input type="checkbox" id="l-road" checked><i class="ro"></i>Пътища</label>
+  <label><input type="checkbox" id="l-dirt" checked><i class="di"></i>Черни пътища и пътеки</label>
+  <label><input type="checkbox" id="l-dots" checked><i></i>Златоносни места</label>
+  <label><input type="checkbox" id="l-dep" checked><i class="d"></i>Рудни находища и разсипи</label>
+  <label><input type="checkbox" id="l-pot"><i class="h"></i>Перспективност по данни</label>
+  <label><input type="checkbox" id="l-park" checked><i class="r"></i>Паркове и резервати</label>
+  <label><input type="checkbox" id="l-oth" checked><i class="o"></i>Други защитени територии</label>
+  <label><input type="checkbox" id="l-n2" checked><i class="n2"></i>Натура 2000</label>
+  <button type="button" id="topb">Топ 20 места</button>
+  <p class="mut">Черните пътища се появяват при приближаване.<br>Бледа точка: посочена само в един списък.</p></details>
+ <div class="sb" id="sb" hidden><button type="button" id="cl" aria-pressed="false">Само снимка</button><a id="hd" href="https://www.google.com/maps">Ясна снимка</a></div>
+ <div class="card" id="card" hidden aria-live="polite"></div>
+ <form class="card" id="pf" hidden>
+  <button type="button" class="x" id="pf-x" aria-label="Затвори">×</button>
+  <h2 id="pf-h">Ново място</h2><p class="mut" id="pf-c"></p>
+  <label for="pf-name">Име</label><input id="pf-name" required maxlength="80" placeholder="напр. Завоят под моста">
+  <label for="pf-river">Река</label><input id="pf-river" maxlength="60">
+  <label for="pf-kind">Как е там</label><select id="pf-kind"><option value="good">Има злато</option><option value="try">За проверка</option><option value="no">Не си струва</option></select>
+  <label for="pf-note">Бележка</label><textarea id="pf-note" rows="3" maxlength="1000" placeholder="Достъп, паркиране, къде в реката"></textarea>
+  <div class="row"><button class="go" id="pf-go">Запази</button><span class="err" id="pf-e" role="alert"></span></div>
+ </form>
+ <form class="card" id="rf" hidden>
+  <button type="button" class="x" id="rf-x" aria-label="Затвори">×</button>
+  <h2>Оценка на терена</h2><p class="mut">Отбележи какво виждаш на реката.</p>
+  <div id="rf-l"></div>
+  <div class="score"><b id="rf-s"></b><span class="bar"><i id="rf-b"></i></span><p class="mut" id="rf-t"></p></div>
+  <div class="row"><button class="go" id="rf-go">Запази оценката</button><span class="err" id="rf-e" role="alert"></span></div>
+ </form>
+</section>
+
+<style>
+.wrap{max-width:640px;margin:0 auto;padding:20px 16px 32px}
+#cf{background:var(--soft);border-radius:12px;padding:14px;margin-top:14px}
+#cf .two{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px}#cf label{font-size:14px;margin-top:10px}
+#cf .row{margin-top:12px}#cf-prev{display:block;max-height:160px;max-width:100%;border-radius:8px;margin-top:10px}
+.file{display:inline-flex;align-items:center;min-height:44px;margin:0!important;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-size:16px!important}
+.file:focus-within{outline:3px solid var(--gold)}.file input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.post{padding:18px 0 10px;border-bottom:1px solid var(--line)}
+.post .txt,.cm p{white-space:pre-wrap;overflow-wrap:anywhere}.post .txt{margin-top:6px}
+.post img{display:block;width:100%;max-height:520px;object-fit:cover;border-radius:10px;margin-top:10px}
+.g{background:var(--gold);color:#2b1e00;font-weight:750;border-radius:6px;padding:1px 9px}
+.cm{padding:8px 0 0 14px}.cf{display:flex;gap:8px;margin-top:10px}.cf button{flex:none}
+.none{text-align:center;padding:36px 12px}.none svg{width:150px;margin-bottom:8px}
+</style>
+<section id="v-feed" hidden aria-label="Общност"><div class="wrap">
+ <h2>Общност</h2>
+ <p class="mut" id="st" role="status">Зареждане…</p>
+ <form id="cf" hidden>
+  <textarea id="cf-text" rows="3" maxlength="3000" aria-label="Текст на публикацията" placeholder="Къде беше и какво намери?"></textarea>
+  <div class="two"><div><label for="cf-place">Място</label><select id="cf-place"><option value="">Без място</option></select></div><div><label for="cf-g">Злато (г)</label><input id="cf-g" inputmode="decimal" placeholder="0,15"></div></div>
+  <img id="cf-prev" alt="Избрана снимка" hidden>
+  <div class="row"><label class="file" id="cf-fl" hidden><span id="cf-ft">Добави снимка</span><input type="file" id="cf-file" accept="image/*"></label><button class="go" id="cf-go">Публикувай</button></div>
+  <p class="err" id="cf-e" role="alert"></p>
+ </form>
+ <div id="feed"></div>
+ <div class="none" id="none" hidden><svg viewBox="0 0 150 90" aria-hidden="true"><ellipse cx="75" cy="52" rx="70" ry="34" fill="#8fa3a8"/><ellipse cx="75" cy="47" rx="70" ry="33" fill="#c9d3d6"/><ellipse cx="75" cy="49" rx="54" ry="24" fill="#4e6b74"/><path d="M26 56q50 36 98 0q-12 17-49 17t-49-17" fill="#c3a878"/><g fill="#ffc933"><circle cx="62" cy="66" r="4"/><circle cx="78" cy="68" r="2.500"/><circle cx="90" cy="64" r="3.200"/></g></svg><h3>Още няма публикации</h3><p class="mut">Първата находка е твоя.</p></div>
+</div></section>
+
+<style>
+#v-law h3{margin:24px 0 4px;font-size:19px}#v-law p{margin-top:6px}#v-law ul{margin:6px 0;padding-left:20px}#v-law li{margin:5px 0}
+.warn{background:var(--no);color:light-dark(#fff,#2b0a04);border-radius:10px;padding:14px;margin-top:14px!important}
+</style>
+<section id="v-law" hidden aria-label="Правила"><div class="wrap">
+ <h2>Леген – да. Тежка техника – не.</h2>
+ <p>Законът за подземните богатства не се прилага за добив на злато от речните корита чрез ръчно промиване.</p>
+ <h3>Какво да не правиш</h3>
+ <ul><li>Не копай с багер, фадрома или промишлена помпа.</li><li>Не промивай в национални и природни паркове и резервати.</li><li>Стой далеч от мостове, язовирни стени и други съоръжения.</li><li>Не мъти и не замърсявай реката, не изземвай наноси в големи количества.</li><li>Не влизай с металдетектор в археологически обекти.</li></ul>
+ <h3>Кое не е напълно ясно</h3>
+ <p>Законът говори за „ръчно промиване“. Медиите пишат, че малки преносими улеи се допускат, но самият текст не ги споменава. За моторна драга или помпа питай предварително.</p>
+ <p class="warn">Точките стоят на населеното място, не на самата река. Границите на парковете са опростени. Провери мястото, преди да тръгнеш.</p>
+ <h3>„Натура 2000“</h3><p>Лилавите зони са официалните граници: птици от септември 2024 и местообитания от май 2025. Зоната не значи автоматично забрана. Правилата са в заповедта за всяка зона и може да ограничават работата в реката, особено през размножителния период. Докосни място, отвори „Виж режима“ и питай РИОСВ.</p>
+ <h3>Как се смята перспективността</h3><p>Цветът показва колко посочени места и известни находища има в околността, с повече тежест за потвърдените. Той не е измерено съдържание на злато и не отчита релефа. </p>
+ <h3>Как се избират розовите места</h3><p>Сметнах по релефа накъде тече водата и къде реката забавя: спад на наклона, вливане на приток, завой или разширяване на долината. До 40 точки идват от данните за района, до 60 от релефа. Местата в паркове и резервати са махнати. Моделът не е проверен с проби, а детайлът на релефа е около 30 метра. Тежестите са преценка, не измерване.</p><h3>Пътища</h3><p>Пътищата и черните пътища са от OpenStreetMap, 24 декември 2026. Плътна линия е обикновен път, кафява прекъсната е черен път, червеникава е по-лош черен път, ситни точки са пътеки. Някои черни пътища може да са частни, затворени или непроходими, а други да липсват. Провери сезона и забраните на място.</p><h3>Сателит</h3><p>Снимките са от Sentinel-2, лято 2026, с детайл около 10–15 метра. При силно приближаване се размиват. „Ясна снимка“ отваря същото място в Google Maps, а „Само снимка“ скрива линиите.</p>
+ <h3>Кого да питаш</h3>
+ <p>Регионалната инспекция по околната среда и водите (РИОСВ) за защитените територии и басейновата дирекция за реката. При спешен случай: 112.</p>
+ <h3>Източници</h3>
+ <ul><li><a href="https://faolex.fao.org/docs/pdf/bul155639.pdf">Закон за подземните богатства, чл. 1, ал. 2</a> (копие във FAOLEX, може да не е последната редакция)</li><li><a href="https://fakti.bg/life/1071768-treska-za-zlato-v-balgaria-kade-i-kak-entusiasti-presavat-rekite-za-barzo-bogatstvo">Fakti.bg за правилата и реките</a></li><li><a href="https://www.spisanie.imperio.bg/2011/10/12/%D0%BF%D0%BE%D0%B4%D1%85%D0%BE%D0%B4%D1%8F%D1%89%D0%B8-%D0%BC%D0%B5%D1%81%D1%82%D0%B0-%D0%B7%D0%B0-%D0%BF%D1%80%D0%BE%D0%BC%D0%B8%D0%B2%D0%B0%D0%BD%D0%B5-%D0%BD%D0%B0-%D0%B7%D0%BB%D0%B0%D1%82%D0%BE/">Списание „Империо“ за селата край реките</a></li><li><a href="https://chernomorie-bg.com/post/planinskite-reki-ray-za-zlatotyrsachite">Черноморие за реките в Странджа</a></li><li><a href="https://www.spisanie.imperio.bg/2011/09/15/%D0%BD%D0%B0%D1%81%D0%BE%D1%87%D0%B2%D0%B0%D1%89-%D1%81%D0%BF%D0%B8%D1%81%D1%8A%D0%BA-%D0%BD%D0%B0-%D0%B7%D0%BB%D0%B0%D1%82%D0%BE%D0%BD%D0%BE%D1%81%D0%BD%D0%B8-%D1%80%D0%B0%D0%B9%D0%BE%D0%BD%D0%B8/">„Империо“: списък на златоносни райони</a></li><li><a href="https://zlatograd.top/%D0%BA%D0%B0%D1%80%D1%82%D0%B0-%D0%BD%D0%B0-%D0%B7%D0%BB%D0%B0%D1%82%D0%BE%D0%BD%D0%BE%D1%81%D0%BD%D0%B8%D1%82%D0%B5-%D0%BD%D0%B0%D1%85%D0%BE%D0%B4%D0%B8%D1%89%D0%B0-%D0%B2-%D0%B1%D1%8A%D0%BB%D0%B3/">Zlatograd.top: находища в Родопите</a></li><li><a href="https://www.imperio.biz/t2782p15-topic">Форум „Империо“</a></li><li><a href="https://plovdivtime.bg/zhivot/na-lov-zlato-rekite-krai-plovdiv-3544/">Plovdivtime за реките край Пловдив</a></li><li><a href="https://zlatoimeteoriti.bg/wp/2015/05/19/%D0%B7%D0%BB%D0%B0%D1%82%D0%BD%D0%B8-%D1%80%D1%83%D0%B4%D0%B8/">Златни руди: находища и запаси</a></li><li><a href="https://auprospector.com/1960/01/01/%D0%B1%D0%B5%D0%BB%D0%B5%D0%B6%D0%BA%D0%B8-%D0%B2%D1%8A%D1%80%D1%85%D1%83-%D0%B7%D0%BB%D0%B0%D1%82%D0%BE%D0%BD%D0%BE%D1%81%D0%BD%D0%B8%D1%82%D0%B5-%D1%80%D0%B5%D1%87%D0%BD%D0%B8-%D0%B8-%D0%B5%D0%B7/">Геоложки бележки за Огоста и Витоша (1960)</a></li><li><a href="https://natura2000.egov.bg/EsriBg.Natura.Public.Web.App/Home/Documents">Натура 2000: граници от МОСВ</a></li><li><a href="https://registry.opendata.aws/terrain-tiles/">Релеф: Terrain Tiles (Mapzen, SRTM и други)</a></li><li>Съдържа модифицирани данни от Copernicus Sentinel 2026</li><li>Пътища, реки и населени места: © сътрудници на <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, лиценз ODbL</li><li>Списък на населените места: <a href="https://github.com/yurukov/Bulgaria-geocoding">Б. Юруков, OpenStreetMap</a></li><li><a href="https://github.com/stepps00/Protected-Areas-Data-Bulgaria">Защитени територии: ЕАОС, CC BY 4.0</a></li></ul>
+ <p class="mut">Това е обобщение, не правен съвет.</p>
+</div></section>
+</main>
+
+<style>
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{border-radius:0;background:none;min-height:54px;color:var(--mut)}nav button[aria-current=page]{color:var(--act);box-shadow:inset 0 3px var(--gold)}
+@media(min-width:1000px){main{grid-template-columns:minmax(0,1fr) 420px}#v-map{grid-area:1/1}#v-feed,#v-law{grid-area:1/2}}
+</style>
+<nav aria-label="Изгледи"><button data-v="map">Карта</button><button data-v="feed">Общност</button><button data-v="law">Правила</button></nav>
+
+<script src="leaflet.js"></script><script src="shim.js"></script>
+<script>
+{
+const ZONES=[{"r":"Дългоделска Огоста","p":[["Говежда",43.3006,22.9658,1],["Копиловци",43.3311,22.9136,1],["Дълги дел",43.2709,22.9584,1],["Главановци",43.3245,22.9629,0],["Меляне",43.3603,23.0173,1],["Помеждин",43.378,22.9882,0],["Дива Слатина",43.2843,22.9144,0]]},{"r":"Чипровска река","p":[["Железна",43.3828,22.9147,0],["Мартиново",43.4004,22.8356,0],["Чипровци",43.3844,22.8821,1]]},{"r":"Златица и Бързия","p":[["Черешовица",43.2605,23.0386,0],["Котеновци",43.2851,23.0711,1],["Лесковец",43.3185,23.0763,0],["Гаганица",43.3305,23.107,1],["Бързия",43.2007,23.1617,0],["Комарево",43.2786,23.1651,0],["Костенци",43.2842,23.1215,0],["Боровци",43.3233,23.1772,0],["Берковица",43.2361,23.1258,0]]},{"r":"Янтра","p":[["Габрово",42.8742,25.3187,1]]},{"r":"Росица","p":[["Севлиево",43.0267,25.1034,0]]},{"r":"Искър, горно течение","p":[["Панчарево",42.5937,23.4102,0],["Кокаляне",42.5769,23.4147,0],["Железница",42.5333,23.3667,0],["Бистрица",42.5841,23.3596,1],["Владая",42.6283,23.1956,0]]},{"r":"Палакария","p":[["Ковачевци",42.4471,23.3273,0],["Поповяне",42.4236,23.3498,0],["Алино",42.4018,23.3833,0],["Ярлово",42.4656,23.2823,1]]},{"r":"Струма, горно течение","p":[["Чуйпетлово",42.5162,23.243,1],["Боснек",42.4944,23.181,1],["Кладница",42.5673,23.1794,0],["Рударци",42.5833,23.1667,0],["Студена",42.5333,23.1333,0]]},{"r":"Тополница и Луда Яна","p":[["Стрелча",42.5061,24.321,1],["Панагюрище",42.5008,24.186,1]]},{"r":"Тунджа","p":[["Казанлък",42.6194,25.393,0],["Копринка",42.6322,25.3356,0]]},{"r":"Реките край Костенец и Белово","p":[["Костенец",42.306,23.8626,1],["Сестримо",42.2157,23.9209,1],["Габровица",42.2542,23.9005,0],["Голямо Белово",42.1921,23.9878,0],["Белово",42.2147,24.0181,1]]},{"r":"Стара река","p":[["Колю Мариново",42.3965,25.1592,0]]},{"r":"Струма и Драговищица, Краище","p":[["Горни Коритен",42.503,22.5725,0],["Долни Коритен",42.4798,22.5968,0],["Горно Уйно",42.4509,22.574,1],["Долно Уйно",42.4166,22.5791,0],["Добри дол",42.4964,22.6656,0],["Злогош",42.4571,22.6333,0],["Трекляно",42.5558,22.5928,0],["Средорек",42.5598,22.5506,0],["Долно Кобиле",42.5482,22.5357,0],["Драговищица",42.3714,22.6503,1]]},{"r":"Въча","p":[["Кричим",42.0426,24.467,0],["Девин",41.7429,24.3915,0]]},{"r":"Арда","p":[["Кърджали",41.6374,25.3736,1],["Маджарово",41.6333,25.8667,1],["Рудозем",41.4871,24.8478,0],["Ивайловград",41.5267,26.1243,1],["Ардино",41.5834,25.1337,0]]},{"r":"Крумовица","p":[["Крумовград",41.4713,25.6553,1]]},{"r":"Върбица","p":[["Момчилград",41.5273,25.4094,1],["Неделино",41.4564,25.0788,1],["Златоград",41.3798,25.0965,0]]},{"r":"Велека","p":[["Синеморец",42.0604,27.9757,0],["Бродилово",42.0877,27.8576,0]]},{"r":"Резовска река","p":[["Резово",41.9849,28.0299,0]]},{"r":"Ропотамо и Дяволска река","p":[["Приморско",42.2684,27.7533,0]]},{"r":"Китенска река","p":[["Китен",42.2343,27.7702,0]]},{"r":"Луда Яна, Панагюрско","p":[["Попинци",42.4179,24.2716,0],["Елшица",42.3688,24.2186,0]]},{"r":"Чая, Сушица и Мечка","p":[["Златовръх",42.0134,25.0071,0],["Тополово",41.9035,25.0058,0],["Горнослав",41.9214,24.9579,0],["Долнослав",41.9324,24.9819,0],["Искра",41.9333,25.1333,0],["Първомай",42.0969,25.2205,1]]},{"r":"Първенецка и Въча, Пловдивско","p":[["Храбрино",42.0454,24.6474,0],["Златитрап",42.1163,24.6385,0],["Йоаким Груево",42.1188,24.5605,0]]},{"r":"Стряма","p":[["Богдан",42.6437,24.6469,0],["Каравелово",42.6309,24.6568,0],["Свежен",42.502,25.0278,0]]},{"r":"Тъжа","p":[["Тъжа",42.6506,25.0832,0],["Александрово",42.5944,25.0919,0]]},{"r":"Чирпански реки","p":[["Медово",42.372,25.2013,0],["Златосел",42.4116,25.0149,0]]},{"r":"Хаинбоаз","p":[["Димовци",42.6739,25.7343,0]]},{"r":"Хасковски реки","p":[["Клокотница",41.9921,25.4964,1],["Караманци",41.8344,25.3294,0],["Конуш",41.8626,25.5156,0],["Тънково",41.7433,25.7721,0],["Вълче поле",41.6882,26.0116,0],["Орлово",41.8293,25.5411,0],["Нова Надежда",42.0167,25.7215,0],["Славяново",41.8467,25.9117,0],["Спахиево",41.8975,25.3292,0],["Сърница",41.8661,25.2922,0],["Крепост",42.0076,25.5901,0]]},{"r":"Перперек","p":[["Перперек",41.6845,25.5452,0]]},{"r":"Сакар","p":[["Устрем",42.0205,26.4607,0],["Младиново",41.9384,26.2319,0],["Левка",41.8675,26.2682,0],["Лесово",41.9947,26.5729,0]]},{"r":"Бяла река и Ивайловградско","p":[["Одринци",41.4352,26.1401,0],["Дъбовец",41.6696,25.9924,0],["Камилски дол",41.5983,26.057,0],["Ленско",41.4364,25.9641,0],["Мандрица",41.3918,26.1331,0],["Попско",41.5512,25.8526,1],["Розино",41.4547,25.9025,0],["Костилково",41.4203,26.0497,0],["Ламбух",41.589,26.1143,0],["Черничино",41.5942,25.8452,0]]},{"r":"Крумовица, горно течение","p":[["Ковил",41.5094,25.6636,0],["Бряговец",41.6464,25.7899,0],["Сърнак",41.4336,25.6146,0],["Горно поле",41.6596,25.8524,0],["Тинтява",41.4231,25.7872,0]]},{"r":"Трънско и Брезнишка река","p":[["Дивля",42.5806,22.692,0],["Брезник",42.7399,22.9039,0],["Ерул",42.7368,22.6633,0],["Бусинци",42.7806,22.6261,0]]},{"r":"Места, горно течение","p":[["Балдево",41.6287,23.7695,0],["Скребатно",41.6602,23.797,0]]},{"r":"Пазарджишки реки","p":[["Огняново",42.1496,24.4149,0],["Синитово",42.1491,24.3748,0],["Капитан Димитриево",42.109,24.3267,0],["Бяга",42.0655,24.3763,0],["Пещера",42.0299,24.2987,0],["Брацигово",42.0167,24.3667,0]]},{"r":"Въча, горно течение","p":[["Брезе",41.7211,24.5112,0],["Селча",41.8333,24.3833,0],["Михалково",41.8467,24.4258,0],["Лясково",41.7843,24.4954,0]]},{"r":"Чая, горно течение","p":[["Павелско",41.8641,24.7053,0],["Лъки",41.833,24.8314,0]]},{"r":"Веселина","p":[["Златарица",43.0496,25.8927,0]]},{"r":"Янтра, притоци","p":[["Жълтеш",42.8577,25.3832,0]]},{"r":"Средецка и Факийска река","p":[["Средец",42.3452,27.1813,0],["Факия",42.1901,27.0857,0]]},{"r":"Искър край Самоков","p":[["Доспей",42.3147,23.5164,0]]}],DEP=[["Челопеч",42.6995,24.0847,"Злато-медно-пиритно находище",3],["Елаците",42.8346,23.9987,"Медно-порфирно находище със злато",2],["Асарел",42.5008,24.186,"Медно-порфирно находище със злато",2],["Елшица",42.3688,24.2186,"Злато-медно-пиритно находище",2],["Радка",42.4179,24.2716,"Злато-медно-пиритно находище",2],["Ада тепе (Хан Крум)",41.44,25.66,"Златно-сребърно находище в седиментни скали, на 3 км югоизточно от града",3],["Маджарово",41.6333,25.8667,"Злато-полиметално находище",2],["Седефче",41.4243,25.535,"Златно-сребърно находище",2],["Чала",41.8975,25.3292,"Жилно злато-полиметално находище",2],["Попско",41.5512,25.8526,"Злато-полиметално находище",1],["Розино",41.4547,25.9025,"Златно находище",2],["Говежда",43.3006,22.9658,"Кварц-златно-сулфидни жили",3],["Чипровци",43.3844,22.8821,"Оловно-сребърно находище със злато",1],["Зидарово",42.3308,27.4024,"Злато-полиметално находище",1],["Бабяк",41.9552,23.6815,"Кварц-молибденово находище със злато",1],["Разсип Огоста",43.385,23.2,"Речен разсип: 539 kg злато при 0,098 g/m³ в основния блок",3],["Разсип Горна Струма",42.4779,22.7471,"Речни разсипи в Пернишко и Кюстендилско: 4040 kg злато при 0,202 g/m³",3],["Разсип Драговищица",42.3714,22.6503,"Златоносен речен разсип",3]];
+const PT=['Национален парк','Природен парк','Резерват','Защитена територия'];
+/* рамката на района: само твърдения от прегледаните източници */
+const GEO=[[/Огоста|Чипровска|Златица и/,'Златото идва от стари рудни жили и е преотложено през пясъчници от долния триас. Старите разработки са по тераси, най-често на 2–5 m над реката.'],[/Струма, горно|Палакария|Искър, горно/,'Около Витоша старите разработки са в речни тераси и в плиоценски конгломерати.'],[/Луда Яна/,'Златото идва от медно-порфирните и епитермалните находища в района и от неогенски брекчоконгломерати. Люспите са слабо обработени, значи източникът е близо.'],[/Краище/,'Злато има в речните наноси и в конгломератите. Запасите в разсипите на Горна Струма са най-големите посочени за страната.'],[/Арда|Крумовица|Върбица|Ивайловградско|Перперек/,'Източни Родопи: златно-сребърни находища, част от тях в брекчоконгломерати от Крумовградската група.']];
+const KIND={good:'Има злато',try:'За проверка',no:'Не си струва'};
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const wide=matchMedia('(min-width:1000px)');
+let db=null,user=null,assets=null,me=null,owner=false,write=false;
+let places=[],posts=[],comments=[],likes=[],names={},view='map',sets=[],geo=null,draft=null,editId=null;
+
+/* изгледи */
+function show(v){view=v;const w=wide.matches;$('v-map').hidden=!w&&v!=='map';$('v-feed').hidden=w?v==='law':v!=='feed';$('v-law').hidden=v!=='law';
+ document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(map)map.invalidateSize()}
+document.querySelector('nav').onclick=e=>{const v=e.target.dataset.v;if(v)show(v)};
+wide.addEventListener('change',()=>show(view));
+
+/* карта */
+const BG=[[41.2,22.3],[44.25,28.65]];
+const map=window.L?L.map('map',{zoomControl:false,minZoom:6,maxZoom:20,zoomSnap:1,maxBounds:[[40.7,21.6],[44.8,29.3]],maxBoundsViscosity:.8}):null;
+const pins=map&&L.layerGroup().addTo(map),labels=map&&L.layerGroup().addTo(map),dots=map&&L.layerGroup().addTo(map);let base=[],tmp=null;
+const probe=document.createElement('i');probe.hidden=true;document.body.append(probe);
+const col=n=>{probe.style.color=`var(--${n})`;return getComputedStyle(probe).color};
+if(map){
+ map.attributionControl.setPrefix('');map.attributionControl.addAttribution('© OpenStreetMap, Copernicus Sentinel 2026, Terrain Tiles, ЕАОС');
+ /* + и − приближават към избраната точка, ако се вижда */
+ for(const [k,s] of [['zoomIn',1],['zoomOut',-1]])map[k]=(d,o)=>{const z=map.getZoom()+s*(d||1);return tmp&&map.getBounds().contains(tmp.getLatLng())?map.setZoomAround(tmp.getLatLng(),z,o):map.setZoom(z,o)};
+ L.control.zoom({position:'topright',zoomInTitle:'Приближи',zoomOutTitle:'Отдалечи'}).addTo(map);
+ for(const [p,z] of [['base',200],['img',205],['lin',207],['road',215],['pot',210],['park',220],['dots',420]]){map.createPane(p).style.zIndex=z}
+ for(const n of ['base','img','lin','road','pot','park'])map.getPane(n).style.pointerEvents='none';
+ L.control.scale({imperial:false,position:'bottomright'}).addTo(map);
+ map.fitBounds(BG);
+ fetch('geo.json').then(r=>r.json()).then(g=>{geo=g;sets=g.set;setBase(bm);place();more()}).catch(()=>{$('key').textContent='Картата не се зареди. Отвори страницата отново.'});
+ map.on('moveend zoomend',place);map.on('zoomend',()=>dots.eachLayer(l=>l.setRadius(map.getZoom()<7?3.5:map.getZoom()<8.5?5:7)));
+ map.on('click',e=>pick(e.latlng.lat,e.latlng.lng));
+ new ResizeObserver(()=>map.invalidateSize()).observe($('map'));
+}else $('map').textContent='Картата не се зареди.';
+const rBase=map&&L.canvas({pane:'base',padding:.4}),rLin=map&&L.canvas({pane:'lin',padding:.4}),rDots=map&&L.canvas({pane:'dots',tolerance:12}),rPot=map&&L.canvas({pane:'pot',padding:.4}),rPark=map&&L.canvas({pane:'park',padding:.4}),rN2=map&&L.canvas({pane:'park',padding:.4});
+let bm=store.get('bm')||'map',spots=[],streams=null,riv0=[];
+/* пътища и води от OpenStreetMap: ov.json за далечен изглед, r/x_y.json (мрежа z10) отблизо */
+const RF=new Set(["575_372", "575_373", "575_374", "575_376", "575_377", "575_378", "575_379", "576_371", "576_372", "576_373", "576_374", "576_375", "576_376", "576_377", "576_378", "576_379", "576_380", "577_371", "577_372", "577_373", "577_374", "577_375", "577_376", "577_377", "577_378", "577_379", "577_380", "577_381", "577_382", "578_372", "578_373", "578_374", "578_375", "578_376", "578_377", "578_378", "578_379", "578_380", "578_381", "578_382", "579_373", "579_374", "579_375", "579_376", "579_377", "579_378", "579_379", "579_380", "579_381", "579_382", "580_373", "580_374", "580_375", "580_376", "580_377", "580_378", "580_379", "580_380", "580_381", "580_382", "581_373", "581_374", "581_375", "581_376", "581_377", "581_378", "581_379", "581_380", "581_381", "581_382", "582_373", "582_374", "582_375", "582_376", "582_377", "582_378", "582_379", "582_380", "582_381", "582_382", "583_373", "583_374", "583_375", "583_376", "583_377", "583_378", "583_379", "583_380", "583_381", "583_382", "583_383", "584_373", "584_374", "584_375", "584_376", "584_377", "584_378", "584_379", "584_380", "584_381", "584_382", "584_383", "585_372", "585_373", "585_374", "585_375", "585_376", "585_377", "585_378", "585_379", "585_380", "585_381", "585_382", "586_372", "586_373", "586_374", "586_375", "586_376", "586_377", "586_378", "586_379", "586_380", "586_381", "586_382", "587_372", "587_373", "587_374", "587_375", "587_376", "587_377", "587_378", "587_379", "587_380", "587_381", "588_371", "588_372", "588_373", "588_374", "588_375", "588_376", "588_377", "588_378", "588_379", "588_380", "589_371", "589_372", "589_373", "589_374", "589_375", "589_376", "589_377", "589_378", "589_379", "589_380", "590_372", "590_373", "590_374", "590_375", "590_376", "590_377", "590_378", "590_379", "590_380", "591_372", "591_373", "591_374", "591_375", "591_376", "591_377", "591_378", "591_379", "591_380", "592_373", "592_374", "593_373", "593_374"]),RC=new Map();let geoN=null;
+const unpack=(o,ox,oy,s)=>Object.entries(o).map(([k,L])=>[+k,L.map(a=>{const n=a.length/2,v=new Float64Array(a.length);let x=0,y=0,a0=1e9,b0=1e9,a1=-1e9,b1=-1e9;for(let i=0;i<n;i++){x+=a[2*i];y+=a[2*i+1];const X=v[2*i]=ox+x/s,Y=v[2*i+1]=oy+y/s;if(X<a0)a0=X;if(X>a1)a1=X;if(Y<b0)b0=Y;if(Y>b1)b1=Y}v.b=[a0,b0,a1,b1];return v})]);
+const get=k=>{if(!RC.has(k)){if(RC.size>24)RC.delete(RC.keys().next().value);RC.set(k,fetch(k==='ov'?'ov.json':'r/'+k+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(o=>k==='ov'?unpack(o,560,360,1024):unpack(o,...k.split('_').map(Number),16384)).catch(()=>{RC.delete(k);return null}))}return RC.get(k)};
+/* [цвят, кант, дебелина при z8, z12, z16, прекъсване, от зуум] */
+const STY={map:{0:['#e8772e','#8f3f0c',2.4,5,12,0,0],1:['#f0a030','#8a5a00',1.8,4.2,11,0,0],2:['#f7cf52','#8c6d10',1.4,3.6,10,0,7],3:['#fff','#8b8b80',1,3,9,0,8],4:['#fff','#9a9a8e',.7,1.8,7,0,12],5:['#8a4f1d','',1,1.5,3.6,[7,4],12],6:['#a8391a','',1,1.4,3.2,[3,4],12],7:['#5c5346','',.8,1,2,[2,4],14],8:['#444','',.7,1.2,2.4,[6,3],10]},
+ sat:{0:['#ff9a4d','#401a00',2.4,3.6,5,0,0],1:['#ffbe55','#402a00',1.8,3,4.4,0,0],2:['#ffe07a','#403300',1.4,2.6,4,0,7],3:['#fff','#333',1,2,3.2,0,8],4:['#fff','#333',.7,1.2,2.2,0,12],5:['#ffc98a','#2a1400',1,1.4,2,[7,5],12],6:['#ff9c7a','#2a0a00',1,1.3,1.9,[3,5],12],7:['#f3ead8','#222',.8,.9,1.2,[2,5],14],8:['#ddd','#222',.7,1.1,1.5,[6,3],10]}};
+const RoadLayer=map&&L.GridLayer.extend({createTile(c,done){const t=document.createElement('canvas'),R=Math.min(2,devicePixelRatio||1),z=c.z;t.width=t.height=256*R;
+ const f=2**(z-10),px=Math.floor(c.x/f),py=Math.floor(c.y/f),far=z<11,key=far?'ov':px+'_'+py;if(!far&&!RF.has(key)){setTimeout(done,0,null,t);return t}
+ get(key).then(D=>{if(D){const g=t.getContext('2d'),x0=c.x/f,y0=c.y/f,w=1/f,m=w*.06,S=256*R*f;g.lineJoin='round';g.lineCap='butt';
+  const sty=STY[bm==='sat'?'sat':'map'],W=k=>{const s=sty[k];return R*(z<=8?s[2]:z<=12?s[2]+(s[3]-s[2])*(z-8)/4:s[3]+(s[4]-s[3])*Math.min(1,(z-12)/4))};
+  const path=L=>{g.beginPath();for(const v of L){const b=v.b;if(b[0]>x0+w+m||b[2]<x0-m||b[1]>y0+w+m||b[3]<y0-m)continue;for(let i=0;i<v.length;i+=2){const X=(v[i]-x0)*S,Y=(v[i+1]-y0)*S;i?g.lineTo(X,Y):g.moveTo(X,Y)}}};
+  const M=new Map(D),ks=this.options.kinds;
+  if(ks[0]===20){const cl=bm==='sat'?'#4fc3f7':col('riv');g.strokeStyle=g.fillStyle=cl;if(M.has(20)&&bm!=='sat'){path(M.get(20));g.fill('evenodd')}for(const [k,a,b] of [[11,1,2.4],[10,2,4.5]])if(M.has(k)&&(k===10||z>=12)){path(M.get(k));g.lineWidth=R*(a+((bm==='sat'?a*1.5:b)-a)*Math.min(1,(z-11)/5));g.stroke()}}
+  else{const v=ks.filter(k=>M.has(k)&&z>=sty[k][6]);for(const k of v)if(sty[k][1]){path(M.get(k));g.setLineDash([]);g.strokeStyle=sty[k][1];g.lineWidth=W(k)+R*1.6;g.globalAlpha=sty[k][5]?.6:1;g.stroke();g.globalAlpha=1}
+   for(const k of v){path(M.get(k));g.setLineDash((sty[k][5]||[]).map(d=>d*R*(z>14?1.5:1)));g.strokeStyle=sty[k][0];g.lineWidth=W(k);g.stroke()}}}
+  done(null,t)});return t}});
+const rl=(kinds,o)=>map&&new RoadLayer({pane:o.zIndex<2?'lin':'road',kinds,maxZoom:20,updateWhenZooming:false,...o}),watL=rl([20,10,11],{minZoom:11,zIndex:1}),dirtL=rl([7,6,5],{minZoom:12,zIndex:2}),roadL=rl([8,4,3,2,1,0],{zIndex:3}),rv=map&&L.layerGroup();
+/* най-близък път до точка, в метри */
+async function roadNear(la,ln){const s=Math.sin(la*Math.PI/180),x=(ln+180)/360*1024,y=(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*1024,k=Math.floor(x)+'_'+Math.floor(y);if(!RF.has(k))return null;const D=await get(k);if(!D)return null;const u=40075016*Math.cos(la*Math.PI/180)/1024,r=[1e9,1e9];
+ for(const [c,L] of D){const j=c>0&&c<5?0:c===5||c===6?1:-1;if(j<0)continue;for(const v of L)for(let i=2;i<v.length;i+=2){const ax=v[i-2],ay=v[i-1],dx=v[i]-ax,dy=v[i+1]-ay,q=dx*dx+dy*dy,t=q?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/q)):0,d=Math.hypot(x-ax-t*dx,y-ay-t*dy)*u;if(d<r[j])r[j]=d}}return r}
+const mt=d=>d<1000?Math.max(10,Math.round(d/10)*10)+' м':(d/1000).toLocaleString('bg-BG',{maximumFractionDigits:1})+' км';
+const roadTxt=r=>'Най-близо: '+[r[0]<2e4&&'път на '+mt(r[0]),r[1]<2e4&&'черен път на '+mt(r[1])].filter(Boolean).join(', ')+' по права линия.';
+const lay={spot:map&&L.layerGroup(),riv:map&&L.layerGroup([rv,watL]),road:map&&L.layerGroup([roadL]),dirt:map&&L.layerGroup([dirtL]),pot:map&&L.layerGroup(),park:map&&L.layerGroup(),oth:map&&L.layerGroup(),n2:map&&L.layerGroup(),dep:map&&L.layerGroup(),dots};let parks=[],pot=null;
+function paint(){if(!geo)return;base.forEach(l=>l.remove());base=[];
+ const add=(g,s)=>base.push(L.geoJSON(g,{style:{renderer:rBase,interactive:false,...s},interactive:false}).addTo(map)),c={near:col('near'),land:col('land'),line:col('mut'),riv:col('riv'),sea:col('sea')};
+ const lin={renderer:rLin,pane:'lin'};
+ if(bm!=='sat')geo.near.forEach(g=>add(g,{fillColor:c.near,fillOpacity:1,stroke:false}));
+ if(bm==='map')add(geo.bg,{fillColor:c.land,fillOpacity:1,stroke:false});
+ add(geo.bg,{...lin,fill:false,color:bm==='sat'?'#fff':c.line,weight:1.6});
+ if(bm!=='sat')geo.prov.forEach(g=>add(g,{...lin,fill:false,color:c.line,weight:.5,opacity:.45}));
+ rivers();
+ dots.clearLayers();
+ ZONES.forEach(z=>z.p.forEach(p=>L.circleMarker([p[1],p[2]],{pane:'dots',renderer:rDots,radius:map.getZoom()<7?3.5:map.getZoom()<8.5?5:7,weight:1.5,color:'#6b4b00',opacity:p[3]?1:.7,fillColor:col('gold'),fillOpacity:p[3]?1:.45,bubblingMouseEvents:false}).on('click',()=>zone(z,p)).addTo(dots)));
+ overlays()}
+/* едри реки отдалеч, изчислени притоци отблизо */
+function rivers(){if(!map||!geo)return;const z=map.getZoom(),near=streams&&z>=9&&z<11,cl=bm==='sat'?'#4fc3f7':col('riv');rv.clearLayers();if(z>=11){return}
+ geo.riv.forEach(r=>(!near||r.n==='Дунав')&&L.geoJSON(r.g,{interactive:false,style:{renderer:rLin,interactive:false,color:cl,weight:r.n==='Дунав'?4:2,fill:false}}).addTo(rv));
+ if(near)streams.forEach((s,k)=>(k||z>=10)&&L.polyline(s,{renderer:rLin,interactive:false,color:cl,weight:[1.2,1.8,2.6,3.6][k]*(z>=12?1.4:1)}).addTo(rv));
+ else if(bm!=='map')geo.lake.length}
+const WHY=[[1,s=>`Наклонът спада от ${s[5].toLocaleString('bg-BG')} на ${s[6].toLocaleString('bg-BG')} m на km`],[2,()=>'Влива се приток'],[4,()=>'Реката завива'],[8,()=>'Долината се разширява']];
+const dist=(a,b,c,d)=>Math.hypot((a-c)*111,(b-d)*82);
+const place2=(la,ln)=>{const n=near(la,ln);return n?'край '+n.n:co(la,ln)};
+function drawSpots(){if(!map)return;lay.spot.clearLayers();const z=map.getZoom(),m=z<8?55:z<9?48:0;spots.forEach(s=>s[2]>=m&&L.circleMarker([s[0],s[1]],{pane:'dots',renderer:rDots,radius:(z<9?3:4)+(s[2]>=55?3:s[2]>=45?1.5:0),weight:1.5,color:'#fff',fillColor:'#ff2e83',fillOpacity:s[2]>=45?.95:.6,bubblingMouseEvents:false}).on('click',()=>spot(s)).addTo(lay.spot))}
+/* точката стои над картичката и на телефон */
+function focusAt(la,ln,z){const p=map.project([la,ln],z);p.y+=wide.matches?0:map.getSize().y*.3;map.setView(map.unproject(p,z),z)}
+function spot(s,fly){mark(s[0],s[1]);draft={la:s[0],ln:s[1]};if(fly){show('map');focusAt(s[0],s[1],13)}const n=near(s[0],s[1]);
+ card(`<h2>${n?'Край '+esc(n.n):'Вероятно място'}</h2><p><b>Оценка по релефа: ${s[2]} от 100</b></p><ul>${WHY.filter(w=>s[3]&w[0]).map(w=>`<li>${w[1](s)}</li>`).join('')}</ul><p class="mut">${s.length>9?roadTxt([s[9],s[10]])+'<br>':''}Район ${s[7]} от 40. Водосбор ${s[4]} km².<br>Изчислено е по карта, не е проверено на място. Може да е изместено с десетки метри.<br>${co(s[0],s[1])}</p>${guard(s[0],s[1])}<div class="row">${addBtn()}<button data-a="insat">Виж отгоре</button><button data-a="rate">Оцени терена</button>${sat(s[0],s[1])}${nav(s[0],s[1])}</div>`)}
+let topFree=false;function top(){$('key').open=false;const L=spots.map((s,i)=>[s,i,n2at(s[0],s[1]).length]).filter(x=>!topFree||(!x[2]&&!x[0][8])).slice(0,20);card(`<h2>Топ 20 места</h2><p class="mut">По данните за района и релефа. Не са проверени на терен.</p><div class="row"><button data-a="topf" aria-pressed="${topFree}">${topFree?'Покажи всички':'Само извън защитени зони'}</button></div><ul class="top">${L.map(x=>`<li><button data-a="spot" data-i="${x[1]}"><b>${x[0][2]}</b>&ensp;${esc(place2(x[0][0],x[0][1]))}${x[2]?' <span class="mut">Натура 2000</span>':''}</button></li>`).join('')}</ul>`)}
+/* само снимка; ясна снимка на същото място в Google Maps */
+function satBar(){if(!map)return;const s=bm==='sat';$('sb').hidden=!s;if(!s){$('v-map').classList.remove('clean');$('cl').setAttribute('aria-pressed','false')}const c=map.getCenter();$('hd').hidden=map.getZoom()<13;$('hd').href=`https://www.google.com/maps/@?api=1&map_action=map&center=${c.lat.toFixed(6)}%2C${c.lng.toFixed(6)}&zoom=${Math.max(15,map.getZoom())}&basemap=satellite`}
+$('cl').onclick=()=>$('cl').setAttribute('aria-pressed',$('v-map').classList.toggle('clean'));if(map)map.on('moveend',satBar);
+/* основа: карта, релеф, сателит */
+const TL=["10_575_377", "10_575_378", "10_575_379", "10_576_374", "10_576_375", "10_576_376", "10_576_377", "10_576_378", "10_576_379", "10_577_374", "10_577_375", "10_577_377", "10_577_378", "10_578_374", "10_578_375", "10_578_377", "10_578_378", "10_578_379", "10_579_376", "10_579_377", "10_579_378", "10_579_379", "10_579_381", "10_580_376", "10_580_377", "10_580_378", "10_580_379", "10_580_380", "10_580_381", "10_581_377", "10_581_378", "10_581_379", "10_581_380", "10_581_381", "10_582_377", "10_582_378", "10_582_379", "10_582_380", "10_582_381", "10_582_382", "10_583_376", "10_583_377", "10_583_378", "10_583_379", "10_583_380", "10_583_381", "10_583_382", "10_584_376", "10_584_377", "10_584_378", "10_584_379", "10_584_380", "10_584_381", "10_584_382", "10_585_379", "10_585_380", "10_585_381", "10_585_382", "10_586_380", "10_586_381", "10_586_382", "10_587_379", "10_587_380", "10_590_378", "10_590_379", "10_591_378", "10_591_379", "10_591_380", "8_143_92", "8_143_93", "8_143_94", "8_143_95", "8_144_92", "8_144_93", "8_144_94", "8_144_95", "8_145_92", "8_145_93", "8_145_94", "8_145_95", "8_146_92", "8_146_93", "8_146_94", "8_146_95", "8_147_92", "8_147_93", "8_147_94", "8_147_95", "8_148_92", "8_148_93", "8_148_94", "8_148_95"];let img=[];
+function setBase(v){bm=v;store.set('bm',v);if(!map)return;[watL,roadL,dirtL].forEach(l=>l._map&&l.redraw());img.forEach(l=>l.remove());img=[];
+ if(v==='rel')img=[L.imageOverlay('relief.webp',[[41.17969,22.23633],[44.33957,28.73955]],{pane:'img',interactive:false}).addTo(map)];
+ if(v==='sat'){img=[L.imageOverlay('sat/bg.jpg',[[41.2,22.3],[44.25,28.7]],{pane:'img',interactive:false}).addTo(map)];
+  for(const [q,nz,mz] of [[8,11,9.5],[10,13,11]]){const T=L.TileLayer.extend({getTileUrl(c){const k=q+'_'+c.x+'_'+c.y;return TL.includes(k)?'sat/'+k+'.jpg':L.Util.emptyImageUrl}});img.push(new T('',{pane:'img',tileSize:2048,minNativeZoom:nz,maxNativeZoom:nz,minZoom:mz,maxZoom:20,keepBuffer:0,updateWhenIdle:true,zIndex:q}).addTo(map))}}
+ $('v-map').classList.toggle('sat',v==='sat');satBar();paint()}
+function overlays(){if(!map)return;const no=col('no');lay.pot.clearLayers();lay.park.clearLayers();lay.oth.clearLayers();
+ if(pot)pot.pot.forEach((g,i)=>L.geoJSON(g,{interactive:false,style:{renderer:rPot,interactive:false,stroke:false,fillColor:['#f2b705','#e87a00','#c8441b'][i],fillOpacity:[.2,.17,.2][i]}}).addTo(lay.pot));
+ parks.forEach(k=>L.geoJSON(k.g,{interactive:false,style:{renderer:rPark,interactive:false,color:no,weight:k.t<3?1.5:1,dashArray:k.t<3?null:'4 3',fillColor:no,fillOpacity:k.t<3?.2:.06}}).addTo(lay[k.t<3?'park':'oth']))}
+if(map)DEP.forEach(d=>L.marker([d[1],d[2]],{title:d[0],alt:d[0],icon:L.divIcon({className:'dep',html:'<i></i>',iconSize:[26,26],iconAnchor:[22,22]})}).on('click',()=>{if(tmp){tmp.remove();tmp=null}draft={la:d[1],ln:d[2]};card(`<h2>${esc(d[0])}</h2><p>${esc(d[3])}</p><p class="mut">Мястото е ориентировъчно. Това е източник на злато за реките наоколо, не място за копаене.</p><div class="row">${sat(d[1],d[2])}</div>`)}).addTo(lay.dep));
+map&&map.on('zoomend',()=>{rivers();drawSpots()});
+document.querySelectorAll('[name=bm]').forEach(r=>{r.checked=r.value===bm;r.onchange=()=>setBase(r.value)});
+$('topb').onclick=top;
+function more(){for(const [f,g] of [['names.json',d=>{geoN=d;place()}],['streams.json',d=>{streams=[[],[],[],[]];for(const s of d){let x=0,y=0;const a=[];for(let i=1;i<s.length;i+=2){x+=s[i];y+=s[i+1];a.push([y/1e4,x/1e4])}streams[s[0]].push(a)}rivers()}],['spots.json',d=>{spots=d;drawSpots()}],['pot.json',d=>pot=d],['parks.json',d=>parks=d],['n2k.json',n2load]])fetch(f).then(r=>r.json()).then(d=>{g(d);overlays()}).catch(()=>{})}
+if(map)for(const k in lay){const c=$('l-'+k),v=store.get('l-'+k);if(v!==null)c.checked=v==='1';const f=()=>c.checked?lay[k].addTo(map):lay[k].remove();f();c.onchange=()=>{store.set('l-'+k,c.checked?'1':'0');f();if(k==='n2')n2z()}}
+/* точка в полигон */
+const ring=(r,x,y)=>{let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])k=!k}return k};
+const inside=(k,x,y)=>x>=k.b[0]&&x<=k.b[2]&&y>=k.b[1]&&y<=k.b[3]&&(k.g.type==='Polygon'?[k.g.coordinates]:k.g.coordinates).some(p=>ring(p[0],x,y)&&!p.slice(1).some(h=>ring(h,x,y)));
+/* Натура 2000: предупреждение, не забрана; режимът е различен за всяка зона */
+let n2=null;const n2z=()=>{if(!map)return;const on=$('l-n2').checked&&map.getZoom()>=8;on?lay.n2.addTo(map):lay.n2.remove()};if(map)map.on('zoomend',n2z);
+const n2load=d=>{n2=d;d.forEach(z=>{z.g={type:'MultiPolygon',coordinates:z.r.map(p=>p.map(a=>{const o=[];let x=0,y=0;for(let i=0;i<a.length;i+=2){x+=a[i];y+=a[i+1];o.push([x/1e5,y/1e5])}return o}))};delete z.r;L.geoJSON(z.g,{interactive:false,style:{renderer:rN2,interactive:false,color:'#9a6bff',weight:1.2,fillColor:'#9a6bff',fillOpacity:.07}}).addTo(lay.n2)});n2z()};
+const n2at=(la,ln)=>n2?n2.filter(z=>inside(z,ln,la)):[];
+const n2url=z=>`https://natura2000.egov.bg/EsriBg.Natura.Public.Web.App/Home/ProtectedSite?code=${encodeURIComponent(z.c)}&siteType=${z.k===1?'BirdsDirective':'HabitatDirective'}`;
+function guard(la,ln){const a=guardP(la,ln);if(!n2)return a+'<p class="mut">„Натура 2000“ още не е заредена.</p>';const h=[];for(const z of n2at(la,ln)){const o=h.find(x=>x.c===z.c);if(o)o.k|=z.k;else h.push({c:z.c,n:z.n,k:z.k})}
+ return a+(h.length?h.slice(0,3).map(z=>`<p class="n2t"><b>Натура 2000: „${esc(z.n)}“</b> (${['','птици','местообитания','птици и местообитания'][z.k]}). Промиването може да е ограничено. <a href="${n2url(z)}">Виж режима</a> или питай РИОСВ.</p>`).join(''):'<p class="mut">Извън „Натура 2000“.</p>')}
+function guardP(la,ln){if(!parks.length)return '<p class="mut">Защитените територии още не са заредени. Провери пак след малко.</p>';const h=parks.filter(k=>inside(k,ln,la));if(h.length)return h.slice(0,3).map(k=>`<p class="err"><b>${PT[k.t]} „${esc(k.n)}“.</b> ${k.t<3?'Не промивай тук.':'Режимът зависи от заповедта за мястото. Провери в РИОСВ.'}</p>`).join('');
+ const o=[];for(let a=0;a<16;a++)for(const d of [.5,1]){const x=ln+Math.cos(a*Math.PI/8)*d/82,y=la+Math.sin(a*Math.PI/8)*d/111;for(const k of parks)if(!o.includes(k)&&inside(k,x,y))o.push(k)}
+ return o.length?`<p class="err">Под 1 км: ${o.slice(0,3).map(k=>PT[k.t].toLowerCase()+' „'+esc(k.n)+'“').join(', ')}. Провери границата.</p>`:'<p class="mut">Не попада в парк, резерват или друга начертана защитена територия.</p>'}
+const dens=(la,ln)=>pot?pot.ev.reduce((s,e)=>s+e[2]*Math.exp(-(((la-e[0])*111)**2+((ln-e[1])*82)**2)/162),0):0;
+const band=v=>v>=7?'висока':v>=3.5?'средна':v>=1.5?'ниска':'няма достатъчно данни';
+const sat=(a,b)=>`<a href="https://www.google.com/maps/@?api=1&map_action=map&center=${+a}%2C${+b}&zoom=17&basemap=satellite">Сателит</a>`;
+const repaint=()=>{paint()};matchMedia('(prefers-color-scheme:dark)').addEventListener('change',repaint);
+const themeObs=new MutationObserver(repaint);themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const RL=[['Дунав',43.72,24.300],['Искър',43.25,23.98],['Огоста',43.55,23.45],['Янтра',43.35,25.62],['Марица',42.13,25.1],['Тунджа',42.3,26.55],['Струма',41.85,23.13],['Места',41.72,23.75],['Арда',41.61,25.65],['Камчия',43.02,27.45]];
+function place(){if(!geo)return;labels.clearLayers();const z=map.getZoom(),b=map.getBounds(),used=[];
+ const min=z<7?60000:z<8?30000:z<9?9000:z<10?2500:z<11?500:z<12?80:0;
+ const put=(t,la,ln,c,off)=>{const p=map.latLngToContainerPoint([la,ln]),w=t.length*7.5+10,r=[p.x+off,p.y-9,p.x+off+w,p.y+9];if(used.some(u=>r[0]<u[2]&&r[2]>u[0]&&r[1]<u[3]&&r[3]>u[1]))return;used.push(r);
+  L.marker([la,ln],{interactive:false,keyboard:false,icon:L.divIcon({className:'lab '+c,html:esc(t),iconSize:[w,16],iconAnchor:[-off,8]})}).addTo(labels)};
+ if(z<11)RL.forEach(r=>b.contains([r[1],r[2]])&&put(r[0],r[1],r[2],'w',0));
+ if(z>=8.500)ZONES.forEach(q=>q.p.forEach(p=>b.contains([p[1],p[2]])&&put(p[0],p[1],p[2],'t',11)));
+ if(geoN){let k=0;for(const q of geoN){if(k>60)break;const r=q[3];if(r>=10?(r===10?z<11:z<13):z<[7,9,11][r])continue;if(!b.contains([q[0],q[1]]))continue;if(!$(r>=10?'l-riv':'l-road').checked)continue;put(q[2],q[0],q[1],r>=10?'w sm':'ref r'+r,0);k++}}
+ let n=0;for(const s of sets){if(s[4]<min||n>90)break;if(b.contains([s[3],s[2]])){put(s[0],s[3],s[2],s[5]?'t':'',11);n++}}}
+const near=(la,ln)=>{let m=1e9,o=null;for(const s of sets){const d=((s[3]-la)*111)**2+((s[2]-ln)*82)**2;if(d<m){m=d;o=s}}return o&&{n:o[0],m:o[1],k:Math.sqrt(m)}};
+const co=(a,b)=>a.toFixed(5)+', '+b.toFixed(5);
+const nav=(a,b)=>`<a href="https://www.google.com/maps/search/?api=1&query=${+a},${+b}">Google Maps</a>`;
+function card(h,la,ln){$('pf').hidden=true;$('rf').hidden=true;$('key').hidden=true;$('card').innerHTML='<button class="x" data-a="close" aria-label="Затвори">×</button>'+h;$('card').hidden=false;$('hits').hidden=true}
+function closeCard(){$('card').hidden=true;$('pf').hidden=true;$('rf').hidden=true;$('key').hidden=false;if(tmp){const q=tmp.getLatLng();tmp.remove();tmp=null;if(map.getBounds().contains(q))map.panTo(q)}}
+function mark(la,ln){if(tmp)tmp.remove();tmp=L.marker([la,ln],{icon:L.divIcon({className:'pin tmp',html:'<i></i>',iconSize:[26,26],iconAnchor:[13,31]})}).addTo(map)}
+const addBtn=()=>write?'<button class="go" data-a="add">Добави място тук</button>':'';
+function zone(z,p){if(tmp){tmp.remove();tmp=null}draft={la:p[1],ln:p[2]};const g=GEO.find(x=>x[0].test(z.r));
+ card(`<h2>${esc(p[0])}</h2><p>${esc(z.r)}</p><p class="mut">${p[3]?'Посочено в повече от един източник.':'Посочено в един списък, без описание на находките.'} Точката е на населеното място, не на реката.</p>${g?`<p>${g[1]}</p>`:''}${guard(p[1],p[2])}${z.p.length>1?`<p class="mut">Още в района: ${z.p.filter(x=>x!==p).map(x=>esc(x[0])).join(', ')}</p>`:''}<div class="row">${sat(p[1],p[2])}${nav(p[1],p[2])}</div>`)}
+function pick(la,ln){draft={la,ln};mark(la,ln);const n=near(la,ln);
+ const q=spots.map((s,i)=>[dist(la,ln,s[0],s[1]),i]).filter(x=>x[0]<8).sort((a,b)=>a[0]-b[0]).slice(0,3);
+ card(`<h2>${n?'Край '+esc(n.n):'Избрана точка'}</h2><p class="mut">${n?`${n.k<1?'под 1':Math.round(n.k)} км по права линия, община ${esc(n.m)}<br>`:''}Перспективност по данни: <b>${band(dens(la,ln))}</b><br><span id="rd"></span>${co(la,ln)}</p>${guard(la,ln)}${q.length?`<p>Вероятни места наблизо:</p><ul class="top">${q.map(x=>`<li><button data-a="spot" data-i="${x[1]}"><b>${spots[x[1]][2]}</b>&ensp;на ${x[0].toLocaleString('bg-BG',{maximumFractionDigits:1})} км</button></li>`).join('')}</ul>`:''}<div class="row">${addBtn()}<button data-a="rate">Оцени терена</button>${sat(la,ln)}${nav(la,ln)}</div>${write?'':'<p class="mut">За добавяне на места ти трябва покана с право на редактиране.</p>'}`);
+ const el=$('rd');roadNear(la,ln).then(r=>{if(r&&el&&el.isConnected){el.append(roadTxt(r),document.createElement('br'))}});
+ const pt=map.latLngToContainerPoint([la,ln]),h=map.getSize().y;if(!wide.matches&&pt.y>h*.32)map.panBy([0,pt.y-h*.2])}
+const mine=x=>write&&(owner||(me&&x.by===me)),nm=id=>names[id]||'Златотърсач';
+const when=t=>new Date(t).toLocaleString('bg-BG',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit',...(new Date(t).getFullYear()!==new Date().getFullYear()&&{year:'numeric'})});
+function openPlace(id,fly){const p=places.find(x=>x.id===id);if(!p||!map)return;show('map');if(tmp){tmp.remove();tmp=null}draft={la:p.la,ln:p.ln};if(fly)map.setView([p.la,p.ln],Math.max(map.getZoom(),11));
+ const c=posts.filter(x=>x.place===id).length;
+ card(`<h2>${esc(p.name)}</h2><p><b>${KIND[p.kind]||''}</b>${p.river?', '+esc(p.river):''}</p>${p.rate?`<p>Оценка на терена: <b>${+p.rate.s} от 100</b></p>`:''}${guard(p.la,p.ln)}${p.note?`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(p.note)}</p>`:''}<p class="mut">Добави ${esc(nm(p.by))}, ${when(p.at)}${c?`<br>Публикации оттук: ${c}`:''}<br>${co(p.la,p.ln)}</p><div class="row">${write?`<button class="go" data-a="post" data-id="${esc(id)}">Публикувай оттук</button>`:''}<button data-a="share" data-id="${esc(id)}">Сподели</button>${sat(p.la,p.ln)}${nav(p.la,p.ln)}${mine(p)?`<button class="link" data-a="rate" data-id="${esc(id)}">Оцени терена</button><button class="link" data-a="edit" data-id="${esc(id)}">Промени</button><button class="link del" data-a="del" data-id="${esc(id)}">Изтрий</button>`:''}</div>`)}
+function drawPins(){if(!map)return;pins.clearLayers();places.forEach(p=>L.marker([p.la,p.ln],{title:p.name,alt:p.name,icon:L.divIcon({className:'pin '+(KIND[p.kind]?p.kind:'try'),html:'<i></i>',iconSize:[30,34],iconAnchor:[13,31]})}).on('click',()=>openPlace(p.id)).addTo(pins));
+ const s=$('cf-place'),v=s.value;s.replaceChildren(new Option('Без място',''),...places.slice().sort((a,b)=>a.name.localeCompare(b.name,'bg')).map(p=>new Option(p.name,p.id)));s.value=v;if(s.selectedIndex<0)s.value=''}
+/* второ натискане потвърждава изтриване */
+function sure(b){if(b.dataset.ok)return true;const t=b.textContent;b.dataset.ok=1;b.textContent='Наистина ли?';setTimeout(()=>{if(b.isConnected){delete b.dataset.ok;b.textContent=t}},4000);return false}
+const fail=e=>e?.code==='quota_exceeded'?'Мястото за данни е пълно.':e?.code==='invalid_argument'?'Нямаш право да записваш. Поискай покана за редактор.':'Не се записа. Опитай пак.';
+$('card').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+ if(a==='close')closeCard();
+ if(a==='add')form();
+ if(a==='share'){const p=places.find(x=>x.id===id);GPNative.share(`${p.name}${p.river?', '+p.river:''}\n${p.note?p.note+'\n':''}${co(p.la,p.ln)}\nhttps://www.google.com/maps/search/?api=1&query=${p.la},${p.ln}`)}
+ if(a==='topf'){topFree=!topFree;top()}
+ if(a==='spot')spot(spots[b.dataset.i],1);
+ if(a==='insat'){$('bm-sat').checked=true;setBase('sat');focusAt(draft.la,draft.ln,15)}
+ if(a==='rate')rate(places.find(x=>x.id===id));
+ if(a==='edit')form(places.find(x=>x.id===id));
+ if(a==='post'){show('feed');$('cf-place').value=id;$('cf-text').focus()}
+ if(a==='del'&&sure(b)){b.disabled=true;try{await db.doc('places/'+id).delete();closeCard()}catch(x){b.disabled=false;b.textContent=fail(x)}}};
+function form(p){editId=p?.id||null;if(p)draft={la:p.la,ln:p.ln};$('card').hidden=true;$('key').hidden=true;$('pf-h').textContent=p?'Промяна на място':'Ново място';$('pf-c').textContent=co(draft.la,draft.ln);
+ $('pf-name').value=p?.name||'';$('pf-river').value=p?.river||'';$('pf-kind').value=p?.kind||'good';$('pf-note').value=p?.note||'';$('pf-e').textContent='';$('pf').hidden=false;$('pf-name').focus()}
+$('pf-x').onclick=closeCard;
+$('pf').onsubmit=async e=>{e.preventDefault();const name=$('pf-name').value.trim();if(!name)return;const old=places.find(x=>x.id===editId),d={name,river:$('pf-river').value.trim(),kind:$('pf-kind').value,note:$('pf-note').value.trim(),la:+draft.la.toFixed(5),ln:+draft.ln.toFixed(5),by:old?old.by:me,at:old?old.at:Date.now()};const rt=old?old.rate:draft.rate;if(rt)d.rate=rt;
+ $('pf-go').disabled=true;$('pf-e').textContent='';try{const r=editId?db.doc('places/'+editId):db.collection('places').doc();await r.set(d);closeCard();if(!places.some(x=>x.id===r.id))places.push({...d,id:r.id});drawPins();openPlace(r.id)}catch(x){$('pf-e').textContent=fail(x)}$('pf-go').disabled=false};
+
+/* оценка на терена: до 40 от данните за района, до 60 от видяното */
+const FC=[['grad',12,'Реката се успокоява след стръмен участък','Търси в началото на спокойната част, там тежкото пада първо.'],['rock',12,'Вижда се основна скала с пукнатини','Изчисти пукнатините докрай, златото стига до дъното им.'],['bend',10,'Вътрешна страна на завой','Копай в горния край на чакълената ивица, в едрия чакъл.'],['conf',7,'Влива се приток','Пробвай малко под вливането.'],['bould',6,'Големи камъни в коритото','Вземи пясъка зад камъка, откъм спокойната вода.'],['terr',6,'Стара тераса на 2–5 m над водата','Най-доброто обикновено е в основата на терасата, върху скалата.'],['black',5,'Много черен магнитен пясък','Той се събира с тежките минерали. Добър знак, но не доказателство.'],['quartz',2,'Кварц и ръждиви камъни','Слаб знак сам по себе си.']];
+let rp=null;$('rf-l').innerHTML=FC.map(f=>`<label><input type="checkbox" id="rf-${f[0]}"><span>${f[2]}</span></label>`).join('');
+const calc=()=>{const f=FC.filter(x=>$('rf-'+x[0]).checked),r=Math.round(40*Math.min(1,dens(draft.la,draft.ln)/7)),t=f.reduce((s,x)=>s+x[1],0),s=r+t;$('rf-s').textContent=`${s} от 100: ${s>=70?'силно място':s>=45?'добро място':s>=25?'за проба':'слабо място'}`;$('rf-b').style.width=s+'%';
+ $('rf-t').textContent=`Район ${r} от 40, терен ${t} от 60. Ориентир, не гаранция. `+f.slice(0,3).map(x=>x[3]).join(' ');return{s,f:f.map(x=>x[0])}};
+function rate(p){rp=p||null;if(p)draft={la:p.la,ln:p.ln};const on=(p?.rate||draft.rate)?.f||[];FC.forEach(f=>$('rf-'+f[0]).checked=on.includes(f[0]));$('card').hidden=true;$('rf-e').textContent='';$('rf-go').hidden=!write;$('rf-go').textContent=p?'Запази оценката':'Добави като място';calc();$('rf').hidden=false;$('rf').scrollTop=0}
+$('rf-l').onchange=calc;$('rf-x').onclick=closeCard;
+$('rf').onsubmit=async e=>{e.preventDefault();const v=calc();if(!rp){draft.rate=v;$('rf').hidden=true;form();return}$('rf-go').disabled=true;try{await db.doc('places/'+rp.id).update({rate:v});rp.rate=v;$('rf').hidden=true;openPlace(rp.id)}catch(x){$('rf-e').textContent=fail(x)}$('rf-go').disabled=false};
+
+/* търсене */
+let found=[];
+$('q').oninput=()=>{const t=$('q').value.trim().toLowerCase();found=[];const m=t.match(/^(\d{2}[.,]\d+)[\s,;]+(\d{2}[.,]\d+)$/);
+ if(m){const la=+m[1].replace(',','.'),ln=+m[2].replace(',','.');if(la>40.7&&la<44.8&&ln>21.6&&ln<29.3)found.push({t:co(la,ln),s:'координати',f(){map.setView([la,ln],12);pick(la,ln)}})}
+ else if(t.length>1){places.filter(p=>(p.name+' '+p.river).toLowerCase().includes(t)).slice(0,3).forEach(p=>found.push({t:p.name,s:'наше място',f:()=>openPlace(p.id,1)}));
+  ZONES.filter(z=>z.r.toLowerCase().includes(t)).slice(0,3).forEach(z=>found.push({t:z.r,s:'златоносен район',f(){closeCard();map.fitBounds(L.latLngBounds(z.p.map(p=>[p[1],p[2]])).pad(.4),{maxZoom:11});if(z.p.length===1)zone(z,z.p[0])}}));
+  sets.filter(s=>s[0].toLowerCase().startsWith(t)).slice(0,5).forEach(s=>found.push({t:s[0],s:'община '+s[1],f(){closeCard();map.setView([s[3],s[2]],12)}}))}
+ $('hits').hidden=t.length<2;$('hits').innerHTML=found.length?found.map((f,i)=>`<button type="button" data-i="${i}">${esc(f.t)} <span class="mut">${esc(f.s)}</span></button>`).join(''):'<p class="mut" style="padding:12px">Няма такова място.</p>'};
+const goHit=i=>{if(!found[i]||!map)return;$('hits').hidden=true;$('q').blur();found[i].f()};
+$('hits').onclick=e=>{const b=e.target.closest('button');if(b)goHit(b.dataset.i)};
+$('q').onkeydown=e=>{if(e.key==='Enter')goHit(0);if(e.key==='Escape')$('hits').hidden=true};
+
+/* общност */
+const els=new Map();
+function drawFeed(){const ids=new Set(posts.map(p=>p.id));for(const [id,el] of els)if(!ids.has(id)){el.remove();els.delete(id)}
+ $('none').hidden=!ready||posts.length>0;let prev=null;
+ posts.forEach(p=>{let el=els.get(p.id);if(!el){el=document.createElement('article');el.className='post';el.innerHTML='<div class="hd"></div><p class="txt"></p><div class="ph"></div><div class="row ac"></div><div class="cs"></div>'+(write?`<form class="cf"><input id="c-${esc(p.id)}" maxlength="1000" placeholder="Коментар" aria-label="Коментар"><button>Изпрати</button></form>`:'');els.set(p.id,el);
+   el.querySelector('.txt').textContent=p.text;if(p.img&&/^[\w.~:@+-]+$/.test(p.img)){const i=new Image;i.loading='lazy';i.alt='Снимка към публикацията';i.src='/_blob/'+p.img;el.querySelector('.ph').append(i)}
+   el.onclick=e=>act(e,p.id);const f=el.querySelector('form');if(f)f.onsubmit=e=>{e.preventDefault();comment(f,p.id)}}
+  const want=prev?prev.nextSibling:$('feed').firstChild;if(want!==el)$('feed').insertBefore(el,want);prev=el;
+  const pl=places.find(x=>x.id===p.place),lk=likes.filter(l=>l.post===p.id),my=lk.some(l=>l.by===me);
+  const put=(q,h)=>{const n=el.querySelector(q);if(n._h!==h){n._h=h;n.innerHTML=h}};
+  put('.hd',`<div class="row"><b>${esc(nm(p.by))}</b>${+p.g>0?`<span class="g">${(+p.g).toLocaleString('bg-BG',{maximumFractionDigits:3})} г</span>`:''}</div><span class="mut">${when(p.at)}</span>`);
+  put('.ac',`<button class="link" data-a="like" aria-pressed="${my}" ${write?'':'disabled'}>${my?'Харесано':'Харесай'}${lk.length?' · '+lk.length:''}</button>${pl?`<button class="link" data-a="place">${esc(pl.name)}</button>`:''}${mine(p)?'<button class="link del" data-a="del">Изтрий</button>':''}`);
+  put('.cs',comments.filter(c=>c.post===p.id).sort((a,b)=>a.at-b.at).map(c=>`<div class="cm"><b>${esc(nm(c.by))}</b> <span class="mut">${when(c.at)}</span>${mine(c)?` <button class="link del" data-a="cdel" data-id="${esc(c.id)}">Изтрий</button>`:''}<p>${esc(c.text)}</p></div>`).join(''))})}
+async function act(e,id){const b=e.target.closest('[data-a]');if(!b)return;const p=posts.find(x=>x.id===id),a=b.dataset.a;
+ if(a==='place')return openPlace(p.place,1);
+ if((a==='del'||a==='cdel')&&!sure(b))return;b.disabled=true;
+ try{if(a==='like'&&me){const r=db.doc('likes/'+id+'_'+me);likes.some(l=>l.post===id&&l.by===me)?await r.delete():await r.set({post:id,by:me})}
+  if(a==='cdel')await db.doc('comments/'+b.dataset.id).delete();
+  if(a==='del'){await db.doc('posts/'+id).delete();if(p.img&&assets)assets.delete(p.img).catch(()=>{});for(const c of comments.filter(c=>c.post===id))await db.doc('comments/'+c.id).delete().catch(()=>{})}
+ }catch(x){$('st').hidden=false;$('st').textContent=fail(x)}b.disabled=false}
+async function comment(f,id){const i=f.querySelector('input'),b=f.querySelector('button'),text=i.value.trim();if(!text)return;b.disabled=true;try{await db.collection('comments').add({post:id,text,by:me,at:Date.now()});i.value=''}catch(x){$('st').hidden=false;$('st').textContent=fail(x)}b.disabled=false}
+let photo=null;
+async function shrink(f){const u=URL.createObjectURL(f);try{const i=new Image;i.src=u;await i.decode();const k=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=i.naturalWidth*k;c.height=i.naturalHeight*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return await new Promise((r,j)=>c.toBlob(b=>b?r(b):j(),'image/jpeg',.84))}finally{URL.revokeObjectURL(u)}}
+function setPhoto(b){photo=b;const p=$('cf-prev');if(p.src)URL.revokeObjectURL(p.src);p.hidden=!b;if(b)p.src=URL.createObjectURL(b);else p.removeAttribute('src');$('cf-ft').textContent=b?'Смени снимката':'Добави снимка'}
+$('cf-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('cf-e').textContent='';try{setPhoto(await shrink(f))}catch{$('cf-e').textContent='Тази снимка не се отваря. Пробвай с JPG.'}};
+$('cf').onsubmit=async e=>{e.preventDefault();const text=$('cf-text').value.trim(),gs=$('cf-g').value.trim().replace(',','.'),g=gs?+gs:0;$('cf-e').textContent='';
+ if(!text&&!photo){$('cf-e').textContent='Напиши нещо или добави снимка.';return}
+ if(!(g>=0&&g<10000)){$('cf-e').textContent='Грамовете трябва да са число, например 0,15.';return}
+ $('cf-go').disabled=true;$('cf-go').textContent='Публикуване…';let img='';
+ try{if(photo){const a=await assets.upload(photo);img=a.id}await db.collection('posts').add({text,place:$('cf-place').value,g,img,by:me,at:Date.now()});$('cf').reset();setPhoto(null)}
+ catch(x){if(img)assets.delete(img).catch(()=>{});$('cf-e').textContent=photo&&!img?(x?.message||'Снимката не се качи.'):fail(x)}
+ $('cf-go').disabled=false;$('cf-go').textContent='Публикувай'};
+
+/* данни */
+let ready=false;
+async function who(){if(!user)return;const ids=[...new Set([...places,...posts,...comments].map(x=>x.by).filter(Boolean))].filter(i=>!(i in names));if(!ids.length)return;
+ try{const ps=await user.profiles(ids);ids.forEach(i=>names[i]=ps[i]?.name||'');drawFeed()}catch{}}
+async function start(){
+ const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+ const slow=setTimeout(()=>{if(!ready)$('st').textContent='Връзката се бави. Картата работи и без нея.'},10000);
+ [db,user]=await Promise.all([use('db'),use('user')]);
+ if(!db){clearTimeout(slow);$('st').textContent='Влез в Claude и отвори страницата с покана, за да видиш общността.';return}
+ if(user){me=await user.id();owner=(await user.isOwner())??false;write=(await user.can('data.write'))!==false&&!!me}
+ const off=e=>{clearTimeout(slow);$('st').hidden=false;$('st').textContent='Връзката прекъсна. Отвори страницата отново.'};
+ const list=s=>s.docs.map(d=>({...d.data(),id:d.id}));
+ db.collection('places').limit(1000).onSnapshot(s=>{places=list(s).filter(p=>isFinite(p.la)&&isFinite(p.ln)).map(p=>({...p,name:String(p.name||'Без име'),river:String(p.river||'')}));drawPins();drawFeed();who()},off);
+ db.collection('posts').orderBy('at','desc').limit(100).onSnapshot(s=>{posts=list(s);if(!s.metadata?.fromCache){ready=true;clearTimeout(slow);$('st').hidden=write;$('st').textContent='Можеш да четеш. За да публикуваш, поискай покана за редактор.'}drawFeed();who()},off);
+ db.collection('comments').orderBy('at','desc').limit(1000).onSnapshot(s=>{comments=list(s);drawFeed();who()},off);
+ db.collection('likes').limit(1000).onSnapshot(s=>{likes=list(s);drawFeed()},off);
+ $('cf').hidden=!write;
+ assets=await use('assets');$('cf-fl').hidden=!assets;
+}
+/* само в Android приложението: ясна снимка (Esri), GPS, бутон назад */
+map.setMaxZoom(20);
+$('st').insertAdjacentHTML('beforebegin','<p class="mut">Засега местата и публикациите се пазят само на този телефон.</p>');
+let onPos=null,hdL=null,me2=null,watch=null,follow=false;
+const ESRI='https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=';
+const hdOn=()=>{if(hdL){hdL.remove();hdL=null}const k=store.get('esri');$('hd').hidden=!!k;if(bm==='sat'&&k)hdL=L.tileLayer(ESRI+encodeURIComponent(k),{pane:'img',minZoom:9,maxNativeZoom:18,maxZoom:20,zIndex:30,attribution:'Powered by <a href="https://www.esri.com">Esri</a> | Esri, Vantor, Earthstar Geographics, GIS User Community'}).addTo(map)};
+const base0=setBase;setBase=v=>{base0(v);hdOn()};
+const bar0=satBar;satBar=()=>{bar0();$('hd').hidden=!!store.get('esri')};map.on('moveend',()=>{$('hd').hidden=!!store.get('esri')});
+$('hd').textContent='Включи ясна снимка';$('hd').removeAttribute('target');$('hd').onclick=e=>{e.preventDefault();keyCard()};
+$('topb').insertAdjacentHTML('afterend','<button type="button" id="kb" style="width:100%;margin-top:6px">Ключ за ясна снимка</button>');$('kb').onclick=()=>keyCard();
+function keyCard(){$('key').open=false;card(`<h2>Ясна снимка</h2><ol style="margin:8px 0;padding-left:20px"><li>Направи безплатен профил в <a href="https://location.arcgis.com/sign-up/">ArcGIS Location Platform</a>.</li><li>Създай API key и му дай достъп до Basemaps.</li><li>Копирай ключа и го постави тук.</li></ol><label for="ek">API ключ</label><input id="ek" type="password" autocomplete="off" spellcheck="false"><p class="mut" id="ks" role="status">${store.get('esri')?'Има запазен ключ.':'Ключът остава само на този телефон.'}</p><div class="row"><button class="go" id="eg">Провери и включи</button>${store.get('esri')?'<button class="link del" id="ex">Махни ключа</button>':''}</div>`);
+ $('eg').onclick=()=>{const k=$('ek').value.trim();if(!k){$('ks').textContent='Постави ключа.';return}$('ks').textContent='Проверявам…';const i=new Image;i.onload=()=>{store.set('esri',k);closeCard();show('map');document.querySelector('[name=bm][value=sat]').checked=true;setBase('sat')};i.onerror=()=>{$('ks').textContent=navigator.onLine?'Ключът не беше приет. Провери дали има достъп до Basemaps.':'Няма интернет.'};i.src=ESRI.replace('{z}/{y}/{x}','12/1509/2322')+encodeURIComponent(k)};
+ if($('ex'))$('ex').onclick=()=>{store.set('esri','');hdOn();closeCard()}}
+/* къде съм */
+$('v-map').insertAdjacentHTML('beforeend','<button type="button" id="gps" aria-label="Къде съм" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button><p id="gm" role="status" hidden></p>');
+const say=t=>{$('gm').textContent=t;$('gm').hidden=!t;if(t)setTimeout(()=>{if($('gm').textContent===t)$('gm').hidden=true},5000)};
+const stop=()=>{navigator.geolocation.clearWatch(watch);watch=null;follow=false;$('gps').setAttribute('aria-pressed','false');if(me2){me2.remove();me2=null}};
+$('gps').onclick=()=>{if(watch!==null){if(follow)return stop();follow=true;if(me2)map.setView(me2.p,Math.max(map.getZoom(),15));return}
+ follow=true;$('gps').setAttribute('aria-pressed','true');say('Търся сателити…');let first=true;
+ watch=navigator.geolocation.watchPosition(g=>{const p=[g.coords.latitude,g.coords.longitude],a=g.coords.accuracy;if(!me2){me2=L.layerGroup([L.circle(p,{radius:a,pane:'dots',color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}),L.circleMarker(p,{radius:8,pane:'dots',color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1,interactive:false})]).addTo(map)}
+  me2.p=p;if(onPos)onPos(g);me2.eachLayer(l=>{l.setLatLng(p);if(l.setRadius&&!(l.options.radius===8))l.setRadius(a)});me2.eachLayer(l=>{if(l instanceof L.Circle)l.setRadius(a)});
+  if(follow)map.setView(p,first?Math.max(map.getZoom(),15):map.getZoom());if(first)say('Точност около '+Math.round(a)+' м');first=false},
+  e=>{if(e.code===1){stop();say('Разреши местоположението в настройките на телефона.')}else say('Още няма сигнал. Излез на открито.')},{enableHighAccuracy:true,maximumAge:5000,timeout:30000})};
+map.on('dragstart',()=>follow=false);
+const card0=card;card=(h,la,ln)=>{card0(h,la,ln);if(me2&&draft&&/data-a="(add|post)"/.test(h)){const d=map.distance(me2.p,[draft.la,draft.ln]),p=document.createElement('p');p.className='mut';p.textContent='От теб: '+mt(d)+' по права линия';$('card').querySelector('.row').before(p)}};
+window.gpBack=()=>{if(!$('card').hidden||!$('pf').hidden||!$('rf').hidden){closeCard();return 1}if($('key').open){$('key').open=false;return 1}if(view!=='map'){show('map');return 1}return 0};
+
+/* обновления: изтеглят се сами, включват се с едно докосване */
+$('v-map').insertAdjacentHTML('beforeend','<div id="up" role="status" hidden><span></span><button type="button" class="go">Обнови</button><button type="button" class="link" aria-label="Затвори">×</button></div>');
+$('v-law').querySelector('.wrap').insertAdjacentHTML('beforeend','<h3>Обновления</h3><p id="uv" class="mut"></p><button type="button" id="uc" style="margin-top:8px">Провери за обновление</button>');
+$('uv').textContent='Версия '+GPNative.version();let upUrl='';
+$('uc').onclick=()=>{$('uv').textContent='Проверявам…';GPNative.check()};
+const upB=$('up').querySelectorAll('button');upB[0].onclick=()=>{if(upUrl){location.href=upUrl;return}upB[0].disabled=true;GPNative.apply()};upB[1].onclick=()=>$('up').hidden=true;
+window.gpUpdate=t=>{const v='Версия '+GPNative.version();if(t==='none'){$('uv').textContent=v+'. Имаш най-новата.';return}if(t==='error'){$('uv').textContent=v+'. Проверката не стана. Опитай, когато имаш интернет.';return}
+ upUrl=t.startsWith('apk https://')?t.slice(4):'';$('up').querySelector('span').textContent=upUrl?'Има нова версия за инсталиране':'Има обновление';upB[0].textContent=upUrl?'Свали':'Обнови';$('uv').textContent=v+'. Има обновление, включи го от картата.';$('up').hidden=false};
+addEventListener('load',()=>setTimeout(()=>{if(document.querySelector('nav [aria-current]'))GPNative.ok()},1200));
+/* ===== дневник, навигация, река и време, скали, стари рудници ===== */
+document.head.insertAdjacentHTML('beforeend',`<style>
+.more{margin-top:8px!important}.more button{padding:8px 12px}#wx,#rk{margin-top:10px}#wx:empty,#rk:empty{display:none}
+.days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:8px 0;text-align:center;font-size:14px;line-height:1.3}.days div{background:var(--soft);border-radius:8px;padding:6px 2px}.days b{display:block}
+#nv{position:absolute;z-index:930;left:12px;right:70px;top:66px;display:grid;grid-template-columns:52px 1fr 44px;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px;box-shadow:0 2px 10px #0006}#nv svg{width:52px;height:52px}#nv b{font-size:24px;line-height:1.1;display:block}#nv .x{position:static}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}.stat div{background:var(--soft);border-radius:10px;padding:10px;font-size:14px;line-height:1.3}.stat b{display:block;font-size:26px;line-height:1.15}
+.t{padding:12px 0;border-bottom:1px solid var(--line)}.t p{overflow-wrap:anywhere}.yes{background:#2fbf71;color:#04200f}.nog{background:var(--soft)}.chip{border-radius:6px;padding:1px 9px;font-weight:600}
+.two2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mn i{display:block;width:16px;height:16px;margin:5px;background:#9aa3ab;clip-path:polygon(50% 0,100% 100%,0 100%)}.mn{filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}.mn.s i{background:#ff7a5c}
+.key .mm{border:0;border-radius:0;background:#6d747c;clip-path:polygon(50% 0,100% 100%,0 100%)}.key .tt{background:#2fbf71;border-color:#fff}.key .gg{border-radius:3px;border:0;background:linear-gradient(90deg,#c5816f,#ffe08a,#8fb8a8)}
+</style>`);
+const J=(u)=>fetch(u,{signal:AbortSignal.timeout?AbortSignal.timeout(15000):undefined}).then(r=>{if(!r.ok)throw 0;return r.json()});
+const nf=(x,d=1)=>(+x).toLocaleString('bg-BG',{maximumFractionDigits:d});
+/* --- слоеве --- */
+$('topb').insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="l-test" checked><i class="tt"></i>Мои проби</label><label><input type="checkbox" id="l-mine" checked><i class="mm"></i>Стари рудници и шахти</label><label><input type="checkbox" id="l-geol"><i class="gg"></i>Геоложка карта (с интернет)</label>');
+const xl={test:L.layerGroup(),mine:L.layerGroup(),geol:L.tileLayer('https://tiles.macrostrat.org/carto/{z}/{x}/{y}.png',{pane:'pot',opacity:.55,maxNativeZoom:12,maxZoom:20,attribution:'<a href="https://macrostrat.org">Macrostrat</a>, CC BY 4.0'})};
+for(const k in xl){const c=$('l-'+k),v=store.get('l-'+k);if(v!==null)c.checked=v==='1';const f=()=>c.checked?xl[k].addTo(map):xl[k].remove();f();c.onchange=()=>{store.set('l-'+k,c.checked?'1':'0');f()}}
+xl.geol.on('tileerror',()=>{if(!navigator.onLine)say('Геоложката карта иска интернет.')});
+const minez=()=>{$('l-mine').checked&&map.getZoom()>=8?xl.mine.addTo(map):xl.mine.remove()};map.on('zoomend',minez);$('l-mine').addEventListener('change',minez);minez();
+/* --- стари рудници --- */
+fetch('mines.json').then(r=>r.json()).then(M=>M.forEach(m=>L.marker([m[0],m[1]],{title:m[3]||'Стар рудник',alt:'Рудник',icon:L.divIcon({className:'mn '+m[2],html:'<i></i>',iconSize:[26,26],iconAnchor:[13,13]})}).on('click',()=>{if(tmp){tmp.remove();tmp=null}draft={la:m[0],ln:m[1]};const s=m[2]==='s',u=/уран/.test(m[4]);
+ card(`<h2>${esc(m[3]||(s?'Хвостохранилище':m[5]>1?'Стари минни шахти':'Стар рудник'))}</h2><p>${m[4]?'Добивало се е: '+esc(m[4])+'. ':''}${m[5]>1?'Отбелязани входове: '+m[5]+'.':''}</p><p class="err">${s?'Отпадъци от руда. Може да съдържат тежки метали. Не копай и не промивай тук.':u?'Стар уранов добив. Не влизай и не промивай близо до него.':'Не влизай в галерии и шахти. Има опасност от срутване, пропадане и лош въздух.'}</p><p class="mut">От OpenStreetMap. Списъкът не е пълен.</p>`)}).addTo(xl.mine))).catch(()=>{});
+/* --- допълнителни бутони в картичките --- */
+const card1=card;card=(h,a,b)=>{card1(h,a,b);if(!draft||!/maps\/search/.test(h))return;const r=$('card').querySelectorAll('.row'),l=r[r.length-1];if(l)l.insertAdjacentHTML('afterend','<div class="row more"><button data-b="nav">Води ме</button><button data-b="test">Запиши проба</button><button data-b="wx">Река и време</button><button data-b="rk">Скали тук</button></div><div id="wx" role="status"></div><div id="rk" role="status"></div>')};
+$('card').addEventListener('click',e=>{const b=e.target.closest('[data-b]');if(!b)return;const p={la:draft.la,ln:draft.ln},t=$('card').querySelector('h2')?.textContent||'';({nav:()=>navTo(p,t),test:()=>testForm(p),wx:()=>weather(p),rk:()=>rocks(p)})[b.dataset.b]()});
+/* --- река и време --- */
+const WM=c=>c===0?'Ясно':c<3?'Предимно ясно':c===3?'Облачно':c<50?'Мъгла':c<58?'Ръми':c<68?'Дъжд':c<78?'Сняг':c<83?'Превалява':c<87?'Сняг':'Буря';
+const med=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);return a.length?a[a.length>>1]:null};
+async function weather(p){const w=$('wx');w.textContent='Зареждам…';const q=`latitude=${p.la.toFixed(4)}&longitude=${p.ln.toFixed(4)}`;
+ const [f,d]=await Promise.all([J(`https://api.open-meteo.com/v1/forecast?${q}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=3&forecast_days=5&timezone=Europe%2FSofia`).catch(()=>null),J(`https://flood-api.open-meteo.com/v1/flood?${q}&daily=river_discharge&past_days=30&forecast_days=5`).catch(()=>null)]);
+ if(!w.isConnected)return;if(!f&&!d){w.textContent=navigator.onLine?'Данните не са достъпни сега. Опитай по-късно.':'За времето и реката трябва интернет.';return}
+ let h='',al=[];
+ if(f){const D=f.daily,R=D.precipitation_sum.map(x=>x||0),past=R.slice(0,3).reduce((a,b)=>a+b,0),nx=R.slice(3,6);h+='<h3>Време</h3><div class="days">'+D.time.slice(3).map((t,i)=>{const k=i+3,[y,m,n]=t.split('-');return `<div><b>${i?new Date(+y,m-1,+n).toLocaleDateString('bg-BG',{weekday:'short'}):'Днес'}</b>${WM(D.weather_code[k])}<br>${Math.round(D.temperature_2m_min[k])}…${Math.round(D.temperature_2m_max[k])}°<br>${nf(R[k],0)} mm</div>`}).join('')+`</div><p class="mut">Валежи за последните 3 дни: ${nf(past,0)} mm</p>`;
+  if(Math.max(...nx)>=25||nx.reduce((a,b)=>a+b,0)>=40)al.push(['err','Очаква се силен дъжд. Реката може да се покачи бързо, не оставай в коритото.'])}
+ if(d){const Q=d.daily.river_discharge,now=Q[30],M=med(Q.slice(0,30)),fut=Math.max(...Q.slice(30).map(x=>x||0));
+  if(now!=null&&M!=null){let pk=0;for(let i=16;i<30;i++)if((Q[i]||0)>(Q[pk]||0)||pk<16)pk=i;h+=`<h3 style="margin-top:8px">Река</h3><p>Дебит днес: <b>${nf(now)} m³/s</b>, обичайно за последните 30 дни: ${nf(M)}</p>`;
+   if(fut>now*1.5&&fut-now>.5)al.push(['err',`Прогнозата е реката да се покачи до ${nf(fut)} m³/s.`]);
+   if(now>M*1.5)al.push(['err','Реката е по-висока от обичайното.']);
+   else if(now<=M*1.15&&Q[pk]>M*1.8)al.push(['',`Преди ${30-pk} дни е имало висока вода и вече е спаднала. Добър момент да търсиш пресен чакъл.`]);
+   h+='<p class="mut">Моделна оценка за най-голямата река в рамките на около 5 км. За малки притоци не е точна и не заменя официално предупреждение.</p>'}}
+ w.innerHTML=al.map(a=>`<p class="${a[0]}"><b>${a[1]}</b></p>`).join('')+h+'<p class="mut">Данни: <a href="https://open-meteo.com/">Open-Meteo</a>, GloFAS</p>';w.scrollIntoView({block:'nearest'})}
+/* --- скали --- */
+const RT=[['crystalline metamorphic rocks','кристалинни метаморфни скали'],['metamorphic rocks?','метаморфни скали'],['sedimentary rocks?','седиментни скали'],['volcanic rocks?','вулкански скали'],['plutonic rocks?','дълбочинни магмени скали'],['igneous rocks?','магмени скали'],['granites?','гранит'],['granodiorite','гранодиорит'],['diorite','диорит'],['gabbro','габро'],['gneiss(es)?','гнайс'],['schists?','шист'],['marbles?','мрамор'],['sandstones?','пясъчник'],['siltstones?','алевролит'],['mudstones?','аргилит'],['shales?','глинести шисти'],['conglomerates?','конгломерат'],['breccia','брекча'],['limestones?','варовик'],['dolo(mite|stone)s?','доломит'],['marls?','мергел'],['clays?','глина'],['sands?','пясък'],['gravels?','чакъл'],['alluvium','речни наноси'],['andesites?','андезит'],['rhyolites?','риолит'],['dacites?','дацит'],['basalts?','базалт'],['tuffs?','туф'],['flysch','флиш'],['major|minor|incidental','']];
+const AT={Quaternary:'кватернер',Holocene:'холоцен',Pleistocene:'плейстоцен',Neogene:'неоген',Pliocene:'плиоцен',Miocene:'миоцен',Paleogene:'палеоген',Oligocene:'олигоцен',Eocene:'еоцен',Paleocene:'палеоцен',Cretaceous:'креда',Jurassic:'юра',Triassic:'триас',Permian:'перм',Carboniferous:'карбон',Devonian:'девон',Silurian:'силур',Ordovician:'ордовик',Cambrian:'камбрий',Proterozoic:'протерозой',Paleozoic:'палеозой',Mesozoic:'мезозой',Precambrian:'докамбрий'};
+const age=s=>{let t=String(s||'');for(const k in AT)t=t.replace(k,AT[k]);return t.replace(/\b(Late|Upper)\b/,'късен').replace(/\bMiddle\b/,'среден').replace(/\b(Early|Lower)\b/,'ранен')};
+const lith=s=>{let t=String(s||'').toLowerCase();for(const [a,b] of RT)t=t.replace(new RegExp('\\b('+a+')\\b','g'),b);return t.replace(/[{}:]/g,' ').replace(/\s+/g,' ').replace(/ ?, ?/g,', ').trim()};
+async function rocks(p){const r=$('rk');r.textContent='Зареждам…';try{const j=await J(`https://macrostrat.org/api/v2/geologic_units/map?lat=${p.la.toFixed(5)}&lng=${p.ln.toFixed(5)}`),D=(j.success?.data||[]).slice(0,3);if(!r.isConnected)return;if(!D.length){r.textContent='Няма данни за скалите тук.';return}
+  const all=D.map(u=>(u.lith||'')+' '+(u.name||'')).join(' ').toLowerCase();
+  r.innerHTML='<h3>Скали</h3>'+D.map(u=>`<p><b>${esc(lith(u.lith||u.name)||'неопределени')}</b><br><span class="mut">${esc([...new Set([age(u.b_int_name),age(u.t_int_name)].filter(Boolean))].join(' – '))}</span></p>`).join('')+(/conglomerate|gravel|alluvi/.test(all)?'<p>В конгломерати и чакъли може да има преотложено злато.</p>':'')+'<p class="mut">Обзорна карта в дребен мащаб, границите може да са изместени с километри. Данни: <a href="https://macrostrat.org">Macrostrat</a>, CC BY 4.0</p>';r.scrollIntoView({block:'nearest'})}catch{if(r.isConnected)r.textContent=navigator.onLine?'Геоложките данни не са достъпни сега.':'За скалите трябва интернет.'}}
+/* --- навигация --- */
+let nv=null,nl=null,hd=null;const R8=['север','североизток','изток','югоизток','юг','югозапад','запад','северозапад'];
+$('v-map').insertAdjacentHTML('beforeend','<div id="nv" hidden><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="var(--soft)"/><path id="na" d="M26 7 38 41 26 34 14 41Z" fill="var(--gold)" stroke="#6b4b00" stroke-linejoin="round"/></svg><div><b id="nd" role="status">…</b><span class="mut" id="nt"></span><br><a id="ng" href="https://www.google.com/maps">С кола</a></div><button type="button" class="x" id="nx" aria-label="Спри навигацията">×</button></div>');
+const brg=(a,b)=>{const r=Math.PI/180,y=Math.sin((b[1]-a[1])*r)*Math.cos(b[0]*r),x=Math.cos(a[0]*r)*Math.sin(b[0]*r)-Math.sin(a[0]*r)*Math.cos(b[0]*r)*Math.cos((b[1]-a[1])*r);return(Math.atan2(y,x)/r+360)%360};
+function navDraw(){if(!nv)return;if(!me2){$('nd').textContent='Търся те…';return}const d=map.distance(me2.p,nv.p),b=brg(me2.p,nv.p);$('nd').textContent=d<15?'Пристигна':mt(d);$('nt').textContent=(d<15?'':'на '+R8[Math.round(b/45)%8]+' ')+(hd===null?'· стрелката е спрямо север':'');$('na').setAttribute('transform',`rotate(${b-(hd??0)} 26 26)`);if(nl)nl.setLatLngs([me2.p,nv.p]);else nl=L.polyline([me2.p,nv.p],{pane:'dots',color:'#ffc933',weight:4,dashArray:'8 8',interactive:false}).addTo(map)}
+function navTo(p,t){nv={p:[p.la,p.ln],t};$('ng').href=`https://www.google.com/maps/dir/?api=1&destination=${p.la},${p.ln}`;$('up').hidden=true;closeCard();$('nv').hidden=false;GPNative.keepOn?.(true);if(watch===null)$('gps').click();navDraw();say('Права линия, не път. Внимавай с терена.')}
+$('nx').onclick=()=>{nv=null;hd=null;if(nl){nl.remove();nl=null}$('nv').hidden=true;GPNative.keepOn?.(false)};
+onPos=g=>{if(g.coords.speed>1&&g.coords.heading!=null&&!isNaN(g.coords.heading)&&hdT+4000<Date.now())hd=g.coords.heading;setTimeout(navDraw,0)};let hdT=0;
+addEventListener('deviceorientationabsolute',e=>{if(!nv||e.alpha==null)return;const n=Date.now();if(n-hdT<150)return;hdT=n;hd=(360-e.alpha+(screen.orientation?.angle||0)+360)%360;navDraw()});
+/* --- дневник --- */
+const WH={bend:'Вътрешен завой',rock:'Скала с пукнатини',bould:'Зад голям камък',conf:'Под приток',terr:'Стара тераса',bar:'Чакълена ивица',other:'Друго'};let tests=[],tdb=null,tp=null;
+document.querySelector('nav [data-v=feed]').insertAdjacentHTML('beforebegin','<button data-v="log">Дневник</button>');
+document.querySelector('main').insertAdjacentHTML('beforeend','<section id="v-log" hidden aria-label="Дневник"><div class="wrap"><h2>Дневник на пробите</h2><p class="mut">Записвай и празните проби. Те показват къде оценката греши.</p><div class="stat" id="ls"></div><p id="lc"></p><div class="row" style="margin-top:10px"><button class="go" id="ln">Нова проба тук</button><button id="lx">Сподели дневника</button></div><div id="ll"></div></div></section>');
+$('v-map').insertAdjacentHTML('beforeend','<form class="card" id="tf" hidden><button type="button" class="x" id="tf-x" aria-label="Затвори">×</button><h2>Проба</h2><p class="mut" id="tf-c"></p><div class="two2"><div><label for="tf-p">Промити легени</label><input id="tf-p" inputmode="numeric" required></div><div><label for="tf-f">Люспи злато</label><input id="tf-f" inputmode="numeric" placeholder="0, ако няма"></div><div><label for="tf-g">Грамове</label><input id="tf-g" inputmode="decimal" placeholder="по желание"></div><div><label for="tf-h">Дълбочина, см</label><input id="tf-h" inputmode="numeric"></div></div><label for="tf-w">Къде в реката</label><select id="tf-w">'+Object.entries(WH).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')+'</select><label for="tf-n">Бележка</label><textarea id="tf-n" rows="2" maxlength="500"></textarea><div class="row"><button class="go" id="tf-go">Запиши</button><span class="err" id="tf-e" role="alert"></span></div></form>');
+const close0=closeCard;closeCard=()=>{$('tf').hidden=true;close0()};$('tf-x').onclick=()=>closeCard();
+function testForm(p){show('map');closeCard();tp=p;const n=near(p.la,p.ln);$('tf').reset();$('tf-e').textContent='';$('tf-c').textContent=(n?'Край '+n.n+', ':'')+co(p.la,p.ln);$('key').hidden=true;$('tf').hidden=false}
+const num=i=>{const v=$(i).value.trim().replace(',','.');return v===''?0:+v};
+$('tf').onsubmit=async e=>{e.preventDefault();const t={pans:num('tf-p'),fl:num('tf-f'),g:num('tf-g'),dep:num('tf-h')};if(!(t.pans>0&&t.pans<10000)||!Object.values(t).every(x=>isFinite(x)&&x>=0)){$('tf-e').textContent='Провери числата. Легените трябва да са поне 1.';return}
+ let sp=0,b=.15;for(const s of spots){const d=dist(tp.la,tp.ln,s[0],s[1]);if(d<b){b=d;sp=s[2]}}
+ Object.assign(t,{la:+tp.la.toFixed(5),ln:+tp.ln.toFixed(5),w:$('tf-w').value,note:$('tf-n').value.trim(),at:Date.now(),by:'me',sp});try{await tdb.collection('tests').add(t);closeCard();show('log')}catch(x){$('tf-e').textContent=fail(x)}};
+const hit=t=>t.fl>0||t.g>0,tn=t=>{const n=near(t.la,t.ln);return n?'Край '+n.n:co(t.la,t.ln)};
+function logDraw(){const h=tests.filter(hit),pans=tests.reduce((s,t)=>s+t.pans,0),fl=tests.reduce((s,t)=>s+t.fl,0),a=tests.filter(t=>t.sp),o=tests.filter(t=>!t.sp);
+ $('ls').innerHTML=`<div><b>${tests.length}</b>проби</div><div><b>${h.length}</b>със злато</div><div><b>${pans?nf(fl/pans*10):'–'}</b>люспи на 10 легена</div>`;
+ $('lc').textContent=tests.length?`Розови места: злато в ${a.filter(hit).length} от ${a.length} проби. Други места: ${o.filter(hit).length} от ${o.length}.`+(tests.length>=20?' Вече имаш достатъчно проби, за да се свери оценката. Сподели дневника.':` Още ${20-tests.length} до проверка на оценката.`):'Още няма проби. Избери място на картата и натисни „Запиши проба“.';
+ $('lx').disabled=!tests.length;
+ $('ll').innerHTML=tests.map(t=>`<div class="t"><div class="row"><b>${esc(tn(t))}</b><span class="chip ${hit(t)?'yes':'nog'}">${hit(t)?[t.fl?nf(t.fl,0)+' люспи':'',t.g?nf(t.g,3)+' г':''].filter(Boolean).join(', '):'Без злато'}</span></div><p class="mut">${when(t.at)} · ${nf(t.pans,0)} легена${t.dep?' · '+nf(t.dep,0)+' см':''} · ${WH[t.w]||''}${t.sp?' · розово място '+(+t.sp):''}</p>${t.note?`<p>${esc(t.note)}</p>`:''}<button class="link" data-t="go" data-id="${esc(t.id)}">Покажи</button><button class="link del" data-t="del" data-id="${esc(t.id)}">Изтрий</button></div>`).join('');
+ xl.test.clearLayers();tests.forEach(t=>L.circleMarker([t.la,t.ln],{pane:'dots',radius:8,weight:2.5,color:'#fff',fillColor:hit(t)?'#2fbf71':'#7b858b',fillOpacity:1,bubblingMouseEvents:false}).on('click',()=>testCard(t)).addTo(xl.test))}
+function testCard(t){show('map');draft={la:t.la,ln:t.ln};card(`<h2>${esc(tn(t))}</h2><p><b>${hit(t)?'Има злато':'Без злато'}</b>, ${nf(t.pans,0)} легена${t.fl?', '+nf(t.fl,0)+' люспи':''}${t.g?', '+nf(t.g,3)+' г':''}</p><p class="mut">${when(t.at)} · ${WH[t.w]||''}${t.dep?' · '+nf(t.dep,0)+' см':''}</p>${t.note?`<p>${esc(t.note)}</p>`:''}<div class="row">${nav(t.la,t.ln)}</div>`)}
+$('ll').onclick=async e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=tests.find(x=>x.id===b.dataset.id);if(!t)return;if(b.dataset.t==='go'){testCard(t);focusAt(t.la,t.ln,15)}else if(sure(b))await tdb.doc('tests/'+t.id).delete()};
+$('ln').onclick=()=>{if(me2)return testForm({la:me2.p[0],ln:me2.p[1]});show('map');if(watch===null)$('gps').click();say('Когато се появи синята точка, натисни пак „Нова проба тук“.')};
+$('lx').onclick=()=>GPNative.share('GoldPoint дневник\nдата;ширина;дължина;легени;люспи;грамове;дълбочина см;място;розово място;бележка\n'+tests.map(t=>[new Date(t.at).toLocaleDateString('bg-BG'),t.la,t.ln,t.pans,t.fl,t.g,t.dep,WH[t.w]||'',t.sp||'',t.note.replace(/[;\n]/g,' ')].join(';')).join('\n'));
+const show0=show;show=v=>{const l=v==='log';show0(l?'map':v);$('v-log').hidden=!l;$('v-log').style.gridArea=wide.matches?'1/2':'1/1';if(l){view='log';if(!wide.matches)$('v-map').hidden=true;$('v-feed').hidden=true;document.querySelectorAll('nav button').forEach(b=>b.dataset.v==='log'?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));logDraw()}};
+window.claude.use('db').then(d=>{tdb=d;d.collection('tests').orderBy('at','desc').limit(5000).onSnapshot(s=>{tests=s.docs.map(x=>({...x.data(),id:x.id}));logDraw()})});
+const back0=window.gpBack;window.gpBack=()=>{if(!$('tf').hidden){closeCard();return 1}return back0()};
+$('v-law').querySelector('.wrap h3:last-of-type').insertAdjacentHTML('beforebegin','<h3>Стари рудници</h3><p>Не влизай в галерии и шахти. Хвостохранилищата и старите уранови мини може да замърсяват водата и наносите под тях. Триъгълниците на картата са от OpenStreetMap и списъкът не е пълен.</p>');
+/* недописаното остава при нова версия */
+const F=['cf-text','cf-place','cf-g','pf-name','pf-river','pf-kind','pf-note'];
+window.claude?.hot?.snapshot?.(()=>({view,draft,editId,pf:!$('pf').hidden,f:F.map(i=>$(i).value)}));
+function boot(d){show(d?.view||'map');if(d?.f){if(d.pf&&d.draft){draft=d.draft;form();editId=d.editId}F.forEach((i,n)=>{if(d.f[n])$(i).value=d.f[n]})}start()}
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+}
+</script></body></html>
